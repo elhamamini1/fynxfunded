@@ -663,7 +663,7 @@ function Toolbox({ engine, pair, now, tab, setTab, account, accounts, loading, r
     <div className="flex overflow-x-auto border-b" role="tablist" aria-label="Terminal">
       {tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)} className={`shrink-0 border-b-2 px-4 py-2 text-xs font-medium ${tab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{label}</button>)}
     </div>
-    {tab !== 'account' && tab !== 'alerts' && tab !== 'journal' && tab !== 'exposure' && <EngineTables key={tab} tab={tab} engine={engine} hasAccount={!!account} />}
+    {tab !== 'account' && tab !== 'alerts' && tab !== 'journal' && tab !== 'exposure' && <EngineTables key={tab} tab={tab} engine={engine} hasAccount={!!account} challengeId={account?.challengeId} />}
     {tab === 'exposure' && <ExposurePanel engine={engine} hasAccount={!!account} />}
     {tab === 'journal' && <JournalPanel engine={engine} hasAccount={!!account} />}
     {tab === 'alerts' && <AlertsPanel key={pair.symbol} engine={engine} pair={pair} now={now} />}
@@ -677,6 +677,7 @@ function Toolbox({ engine, pair, now, tab, setTab, account, accounts, loading, r
           <p className="break-all font-mono text-xs text-muted-foreground">Account {account.accountId}</p>
           <dl className="grid grid-cols-2 gap-2 text-sm">{[['Starting balance', money(account.startingBalance)], ['Balance', money(account.balance)], ['Equity', money(account.equity)], ['Stage', `Phase ${account.currentPhase}`]].map(([k, v]) => <div key={k} className="rounded-md bg-secondary/40 p-2"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-mono font-semibold">{v}</dd></div>)}</dl>
           <Link className="block text-sm underline" to={`/dashboard/accounts/${encodeURIComponent(account.challengeId)}`}>View challenge details</Link>
+          <Link className="block text-sm underline" data-testid="account-journal-link" to={`/dashboard/trades?account=${encodeURIComponent(account.challengeId)}`}>This account's trade journal</Link>
         </>}
       </div>
       <div className="space-y-3">
@@ -733,7 +734,7 @@ function floatingUsd(symbol: string, side: Side, lots: number, entry: number, cu
 const time = (ms: number) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const px = (symbol: string, v?: number) => v === undefined ? '—' : v.toFixed(findPair(symbol)?.digits ?? 5);
 
-function EngineTables({ tab, engine, hasAccount }: { tab: Exclude<ToolTab, 'account' | 'alerts' | 'journal' | 'exposure'>; engine: EngineHandle; hasAccount: boolean }) {
+function EngineTables({ tab, engine, hasAccount, challengeId }: { tab: Exclude<ToolTab, 'account' | 'alerts' | 'journal' | 'exposure'>; engine: EngineHandle; hasAccount: boolean; challengeId?: string }) {
   const snap = engine.snapshot, accountId = snap?.state.accountId;
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -779,7 +780,7 @@ function EngineTables({ tab, engine, hasAccount }: { tab: Exclude<ToolTab, 'acco
       </span>
       {archive.error && <span role="alert" className="mt-1 block text-red-500">{archive.error}</span>}
     </p>}
-    {!rows.length && (tab === 'positions' ? empty('No open positions.') : tab === 'orders' ? empty('No pending orders.') : snap?.state.archived?.deals ? null : <div className="p-4 text-sm"><p className="text-muted-foreground">No closed trades on this account yet.</p><Link className="mt-2 inline-block text-sm underline" to="/dashboard/trades">Open your full trade journal</Link></div>)}
+    {!rows.length && (tab === 'positions' ? empty('No open positions.') : tab === 'orders' ? empty('No pending orders.') : snap?.state.archived?.deals ? null : <div className="p-4 text-sm"><p className="text-muted-foreground">No closed trades on this account yet.</p><Link className="mt-2 inline-block text-sm underline" to={challengeId ? `/dashboard/trades?account=${encodeURIComponent(challengeId)}` : "/dashboard/trades"}>Open your full trade journal</Link></div>)}
     {tab === 'orders' && !!snap?.state.expiredOrders?.length && <section data-testid="expired-orders" aria-labelledby="expired-orders-title" className="border-t px-4 py-3 text-xs">
       <h3 id="expired-orders-title" className="font-medium">Expired orders</h3>
       <p className="mt-0.5 text-muted-foreground">These pending orders reached their expiry time without filling, so the trading server cancelled them. Nothing was bought or sold and no money changed.</p>

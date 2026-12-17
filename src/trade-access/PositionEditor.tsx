@@ -7,7 +7,7 @@ import type { EngineHandle } from './useEngine';
 import { closedSentence, type PairMarket } from './market-hours';
 import { editorRiskProblem, tradeRiskFromSnapshot } from './trade-risk';
 import { reverseBlocked } from './reverse';
-import { closeByCandidates, closeByPreview } from './close-by';
+import { closeByAllPlan, closeByCandidates, closeByPreview } from './close-by';
 
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(n);
 const signedPips = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1)} pips`;
@@ -98,6 +98,16 @@ export default function PositionEditor({ position: p, snapshot, engine, onDone, 
   const [closeById, setCloseById] = useState('');
   const opposite = opposites.find(x => x.id === closeById) ?? opposites[0];
   const byPreview = pair && opposite ? closeByPreview(pair, p, opposite, snapshot.quotes) : null;
+  // "Close opposite": every buy/sell pair on this symbol at once (oldest first, same as the Positions tab bar).
+  // Offered here only when it does more than the single close by above (two or more pairs).
+  const allPlan = pair && opposites.length ? closeByAllPlan(pair, snapshot.state.positions, snapshot.quotes) : null;
+  const allOffered = allPlan !== null && allPlan.rounds.length > 1;
+  const doCloseByAll = async () => {
+    if (closed || !allPlan || !allOffered) return;
+    const plan = allPlan;
+    const ok = await engine.run(g => g.closeByAll(snapshot.state.accountId, plan.symbol));
+    if (ok) onDone(`Closed ${plan.rounds.length} opposite pairs on ${plan.symbol} (${plan.lots.toFixed(2)} lots each way) at the entry prices${plan.dollars === null ? '' : `: ${money(plan.dollars)} before commission`}. ${plan.left ? `${plan.left.lots.toFixed(2)} lots ${plan.left.side.toUpperCase()} stay open.` : `No ${plan.symbol} trades are left open.`}`);
+  };
   const doCloseBy = async () => {
     if (closed || !opposite || !byPreview) return;
     const ok = await engine.run(g => g.closeBy(snapshot.state.accountId, p.id, opposite.id));
@@ -221,6 +231,11 @@ export default function PositionEditor({ position: p, snapshot, engine, onDone, 
         <button type="button" data-testid="close-by-confirm-button" disabled={engine.busy || closed || !byPreview} onClick={() => void doCloseBy()} className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">Confirm: close {byPreview?.lots.toFixed(2) ?? ''} lots against #{opposite.id}</button>
         <button type="button" onClick={() => setCloseByOpen(false)} className="rounded-md border px-3 py-1 hover:bg-secondary">Keep both</button>
       </div>
+      {allOffered && allPlan && <div data-testid="close-by-all-editor" className="space-y-1 border-t pt-2">
+        <p className="font-semibold text-foreground">Or close every opposite {allPlan.symbol} pair at once</p>
+        <p className="text-muted-foreground" data-testid="close-by-all-editor-summary">{allPlan.rounds.length} pairs, {allPlan.lots.toFixed(2)} lots each way, oldest trades first, all in one step on the trading server without the market. Result of all pairs: <span className={allPlan.dollars !== null && allPlan.dollars < 0 ? 'text-red-500' : 'text-emerald-500'}>{allPlan.dollars === null ? '—' : money(allPlan.dollars)}</span> before commission. {allPlan.left ? <>Stays open: {allPlan.left.lots.toFixed(2)} lots {allPlan.left.side.toUpperCase()} ({allPlan.left.trades.map(t => `#${t.id}`).join(', ')}).</> : `No ${allPlan.symbol} trades stay open.`}</p>
+        <button type="button" data-testid="close-by-all-editor-button" disabled={engine.busy || closed} onClick={() => void doCloseByAll()} className="rounded-md border border-primary/60 px-3 py-1.5 font-semibold text-foreground hover:bg-secondary disabled:opacity-50">Close all {allPlan.rounds.length} opposite pairs</button>
+      </div>}
     </div>}
     {reverseOpen && <div data-testid="reverse-confirm" role="group" aria-label={`Reverse ${p.symbol} position ${p.id}`} className="space-y-2 rounded-md border border-primary/40 bg-background p-3 md:col-span-3">
       <p className="font-semibold text-foreground">Reverse this trade?</p>

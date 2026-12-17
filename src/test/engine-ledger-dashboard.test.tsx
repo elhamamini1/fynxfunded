@@ -5,6 +5,8 @@ import { dealToTradeRecord, tradeRecordId } from "@/engine/ledger";
 import { mapClosedTrade } from "@/lib/tradingData";
 
 const mocks = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+// The Trades page reads the signed-in user for its account picker; signed out here, so it shows the main account only.
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/hooks/use-trading-data", () => ({ useTradingData: () => mocks.data }));
 import Trades from "@/pages/dashboard/Trades";
 

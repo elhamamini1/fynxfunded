@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-17 18:25 UTC — [autopilot] Trades: choose which account's journal to see; close all opposite trades from the trade editor
+
+- The Trades page now has an "Account" menu at the top, like Analytics. Traders with more than one account can pick whose closed trades, totals and filters they see (funded and in-evaluation accounts first, ended ones last). Before, Trades always showed only the first live account.
+- Switching account starts a clean view (filters from the previous account are cleared), the chosen account stays in the page address, and the CSV download is named after the account.
+- In the FYNX Trade terminal, the Account tab has a new "This account's trade journal" link, and the empty History tab's "Open your full trade journal" link now opens the Trades page on that same account.
+- FYNX Trade terminal: when a trader has several buy and sell trades open on the same pair, the trade editor's "Close by opposite trade" panel now also offers "close every opposite pair at once", with the number of pairs, the result and what stays open shown before confirming. It does exactly what the server will do.
+- Ready for when the trading server is connected: nothing to switch on; it uses the same "close opposite" request the server already supports.
+- See it: https://www.fynxfunded.com/dashboard/trades and https://www.fynxfunded.com/trade/access
+
 ## 2026-12-12 08:20 UTC — [autopilot] Analytics: choose which account to analyse
 
 - The Analytics page now has an "Account" menu at the top. Traders with more than one account can pick which one the whole page looks at (each shown with its reference, size and stage: funded and in-evaluation accounts first, ended ones last). Before, Analytics always showed only the first live account.

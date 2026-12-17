@@ -9,6 +9,8 @@ import GlossaryTip from "@/components/GlossaryTip";
 import { DEFAULT_SORT, EMPTY_FILTERS, PHONE_SORTS, filterTrades, hasActiveFilters, nextSort, phoneSortId, sortTrades, summarizeTrades, type JournalFilters, type JournalSort, type SortKey } from "@/lib/tradeJournal";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { Trade } from "@/lib/tradingData";
+import AccountPicker, { useChosenAccount } from "@/components/AccountPicker";
+import { publicAccountReference } from "@/lib/publicReferences";
 
 const formatR = (r: number) => `${r > 0 ? "+" : r < 0 ? "-" : ""}${Math.abs(r).toFixed(2)}R`;
 const signedUsd = (n: number) => `${n >= 0 ? "+" : "-"}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -54,7 +56,9 @@ const PHONE_PAGE = 20;
 const selectClass = "bg-card border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-foreground/30";
 
 export default function Trades() {
-  const data = useTradingData(); const { hasTrades, trades } = data;
+  // Which account's journal to show: `?account=<challenge id>` (shortcuts link here with it), else the main account.
+  const account = useChosenAccount();
+  const data = useTradingData(account.chosen); const { hasTrades, trades } = data;
   const phone = useIsMobile();
   const [phoneLimit, setPhoneLimit] = useState(PHONE_PAGE);
   const [filters, setFilters] = useState<JournalFilters>(EMPTY_FILTERS);
@@ -63,12 +67,16 @@ export default function Trades() {
   const [openId, setOpenId] = useState<string | null>(null);
   const openTrade = openId ? trades.find(t => t.id === openId) ?? null : null;
   const setZone = (m: TimeZoneMode) => { setZoneState(m); saveTimeZoneMode(m); };
+  // Switching account starts a clean view: filters, the open trade and the phone page belong to the previous journal.
+  const chooseAccount = (id: string) => { account.choose(id); setFilters(EMPTY_FILTERS); setOpenId(null); setPhoneLimit(PHONE_PAGE); };
+  const chosenChallenge = data.challengeId ? account.challenges.find(c => c.challengeId === data.challengeId) : undefined;
+  const fileTag = (chosenChallenge ? publicAccountReference(chosenChallenge) : "").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
   const setFilter = <K extends keyof JournalFilters>(key: K, value: JournalFilters[K]) => { setFilters(f => ({ ...f, [key]: value })); setPhoneLimit(PHONE_PAGE); };
 
   const filtering = hasActiveFilters(filters);
   const filtered = useMemo(() => sortTrades(filterTrades(trades, filters), sort), [trades, filters, sort]);
   const summary = useMemo(() => summarizeTrades(filtered), [filtered]);
-  const exportCsv=()=>{if(!filtered.length)return;const rows=[["Trade ID","Symbol","Side","Open (UTC)","Close (UTC)","Lots","Entry price","Exit price","Stop loss at entry","Take profit at entry","Stop loss at close","Take profit at close","Gross P/L","Commission","Swap","P/L","Pips","Risk %","R:R","Result (R)","Session","Result","Closed by","Platform"],...filtered.map(t=>[t.id,t.symbol,t.type,t.openTime,t.closeTime,t.lots,t.details?.entryPrice??"",t.details?.exitPrice??"",t.details?.stopLossAtEntry??"",t.details?.takeProfitAtEntry??"",t.details?.stopLossAtClose??"",t.details?.takeProfitAtClose??"",t.details?.grossProfit??"",signedCommission(t)??"",t.details?.swap??"",t.pnl,t.pips,t.riskPercent??"",t.rr??"",t.rMultiple??"",t.session,t.result,t.closedBy??"",t.platform??""])];const blob=new Blob([rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filtering?"fynx-trades-filtered.csv":"fynx-trades.csv";a.click();URL.revokeObjectURL(a.href)};
+  const exportCsv=()=>{if(!filtered.length)return;const rows=[["Trade ID","Symbol","Side","Open (UTC)","Close (UTC)","Lots","Entry price","Exit price","Stop loss at entry","Take profit at entry","Stop loss at close","Take profit at close","Gross P/L","Commission","Swap","P/L","Pips","Risk %","R:R","Result (R)","Session","Result","Closed by","Platform"],...filtered.map(t=>[t.id,t.symbol,t.type,t.openTime,t.closeTime,t.lots,t.details?.entryPrice??"",t.details?.exitPrice??"",t.details?.stopLossAtEntry??"",t.details?.takeProfitAtEntry??"",t.details?.stopLossAtClose??"",t.details?.takeProfitAtClose??"",t.details?.grossProfit??"",signedCommission(t)??"",t.details?.swap??"",t.pnl,t.pips,t.riskPercent??"",t.rr??"",t.rMultiple??"",t.session,t.result,t.closedBy??"",t.platform??""])];const blob=new Blob([rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`fynx-trades${fileTag?`-${fileTag}`:""}${filtering?"-filtered":""}.csv`;a.click();URL.revokeObjectURL(a.href)};
 
   const sortHeader = (k: SortKey, label: string, align: "left" | "right" = "left") => {
     const active = sort.key === k;
@@ -93,7 +101,10 @@ export default function Trades() {
           <p className="text-sm text-muted-foreground mt-1">Recorded closed trades · {data.accountName}</p>
           <p className="mt-1 text-xs text-muted-foreground">Open and close times shown in {timeZoneLabel(zone)}{zone === "local" ? " (your device's time zone)" : ""}. The daily loss limit resets at 22:00 UTC.</p>
         </div>
-        <TimeZoneToggle mode={zone} onChange={setZone} />
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          <AccountPicker value={data.challengeId} choices={account.choices} onChoose={chooseAccount} testId="trades-account" />
+          <TimeZoneToggle mode={zone} onChange={setZone} />
+        </div>
       </div>
 
       {data.loading && <p role="status">Loading trading records…</p>}{data.error && <p role="alert">{data.error}</p>}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatPrice, priceDigits } from "./bars";
-import { FeedError, loadCoinbase, loadHyperliquid, loadRates, rateOf, searchTokens } from "./feeds";
+import { FeedError, loadHyperliquid, loadRates, searchTokens } from "./feeds";
 import { FOREX_MARKETS, marketFromId, searchMarkets, STARTER_MARKETS } from "./markets";
 import { MARKET_GROUPS, type Market, type MarketGroup } from "./types";
 
@@ -10,10 +10,10 @@ import { MARKET_GROUPS, type Market, type MarketGroup } from "./types";
 let cache: { at: number; list: Market[] } | null = null;
 async function liveMarkets(): Promise<Market[]> {
   if (cache && Date.now() - cache.at < 60_000) return cache.list;
-  const [contracts, coins, rates] = await Promise.all([loadHyperliquid().catch(() => []), loadCoinbase().catch(() => []), loadRates().catch(() => null)]);
-  const pairs = FOREX_MARKETS.map(m => { const p = rates?.pairs[m.code], price = p ? (p[0] + p[1]) / 2 : rates ? rateOf(m.code, rates) : null; return price ? { ...m, price } : m; });
-  const list = [...contracts, ...coins.map(m => { const price = rates?.usd[m.code.split("-")[0]]; return price ? { ...m, price } : m; }), ...(rates ? pairs : [])];
-  if (contracts.length || coins.length) cache = { at: Date.now(), list };
+  const [contracts, rates] = await Promise.all([loadHyperliquid().catch(() => []), loadRates().catch(() => null)]);
+  const pairs = FOREX_MARKETS.map(m => { const p = rates?.pairs[m.code], price = p ? (p[0] + p[1]) / 2 : null; return price ? { ...m, price } : m; });
+  const list = [...contracts, ...(rates ? pairs : [])];
+  if (contracts.length) cache = { at: Date.now(), list };
   return list;
 }
 
@@ -78,7 +78,7 @@ export default function MarketPicker({ open, onOpenChange, onPick, recent, curre
         {rows.slice(0, limit).map(m => <li key={m.id}>
           <button type="button" onClick={() => pick(m)} aria-current={m.id === current ? "true" : undefined} className={`flex w-full items-center gap-3 border-b px-4 py-3 text-left hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none ${m.id === current ? "bg-secondary" : ""}`}>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{m.symbol}</span><span className="block truncate text-xs text-muted-foreground">{m.name}</span></span>
-            <span className="shrink-0 text-right">{m.price ? <><span className="block text-sm tabular-nums">{formatPrice(m.price, m.digits ?? priceDigits(m.price))}</span>{m.change !== undefined && <span className={`block text-xs tabular-nums ${m.change >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{m.change >= 0 ? "+" : ""}{m.change.toFixed(2)}%</span>}</> : <span className="text-xs text-muted-foreground">{m.closeOnly ? "Daily" : m.provider === "coinbase" ? "Spot" : m.group}</span>}</span>
+            <span className="shrink-0 text-right">{m.price ? <><span className="block text-sm tabular-nums">{formatPrice(m.price, m.digits ?? priceDigits(m.price))}</span>{m.change !== undefined && <span className={`block text-xs tabular-nums ${m.change >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{m.change >= 0 ? "+" : ""}{m.change.toFixed(2)}%</span>}</> : <span className="text-xs text-muted-foreground">{m.closeOnly ? "Daily" : m.group}</span>}</span>
           </button>
         </li>)}
         {rows.length > limit && <li><button type="button" className="w-full px-4 py-4 text-sm font-medium underline" onClick={() => setLimit(n => n + 120)}>Show more ({rows.length - limit})</button></li>}

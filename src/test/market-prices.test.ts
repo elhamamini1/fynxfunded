@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler, { PAIRS } from "../../api/market.js";
-import { crossBars, loadBars, loadMids, loadRates, rateOf } from "@/trade-chart/feeds";
+import { crossBars, loadBars, loadMids, loadRates } from "@/trade-chart/feeds";
 import { marketFromId } from "@/trade-chart/markets";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -21,17 +21,15 @@ describe("the site's price service", () => {
     const good = await call("/api/market?src=fx-bars&pair=EURUSD&interval=15");
     expect(good.status).toBe(200); expect(good.headers["Cache-Control"]).toContain("s-maxage"); expect(fetcher.mock.calls[0][0]).toBe("https://api.kraken.com/0/public/OHLC?pair=EURUSD&interval=15");
   });
-  it("turns both rate sources into dollars, survives one failing and never caches a failure", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (u: string) => (u.includes("kraken") ? reply({ result: { ZEURZUSD: { a: ["1.1002"], b: ["1.1000"] }, GBPUSD: { a: ["1.2"], b: ["1.3"] } } }) : reply({ data: { rates: { ZAR: "20", BTC: "0.00001", BAD: "0" } } }))));
-    const both = await call("/api/market?src=fx"); expect(both.body.pairs).toEqual({ EURUSD: [1.1, 1.1002] }); expect(both.body.usd).toEqual({ ZAR: 0.05, BTC: 100000 });
-    vi.stubGlobal("fetch", vi.fn(async (u: string) => (u.includes("kraken") ? reply({}, false) : reply({ data: { rates: { ZAR: "20" } } }))));
-    expect((await call("/api/market?src=fx")).body).toMatchObject({ pairs: {}, usd: { ZAR: 0.05 } });
+  it("reads bid and offer, leaves out broken rows and never caches a failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply({ result: { ZEURZUSD: { a: ["1.1002"], b: ["1.1000"] }, GBPUSD: { a: ["1.2"], b: ["1.3"] }, XBTUSD: { a: ["2"], b: ["1"] } } })));
+    expect((await call("/api/market?src=fx")).body.pairs).toEqual({ EURUSD: [1.1, 1.1002] });
     vi.stubGlobal("fetch", vi.fn(async () => reply({}, false)));
     const none = await call("/api/market?src=fx"); expect(none.status).toBe(502); expect(none.headers["Cache-Control"]).toBe("no-store");
   });
   it("gives the board a day of prices per market", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_u: string, i: RequestInit) => (String(i.body).includes("xyz:GOLD") ? reply([]) : reply([100, 101, 103, 110].map(c => ({ o: "100", c: String(c) }))))));
-    const b = await call("/api/market?src=board"); expect(b.body.markets).toHaveLength(7); expect(b.body.markets[0]).toMatchObject({ id: "CB:BTC-USD", price: 110, line: [100, 101, 103, 110] }); expect(b.body.markets[0].change).toBeCloseTo(10);
+    const b = await call("/api/market?src=board"); expect(b.body.markets).toHaveLength(7); expect(b.body.markets[0]).toMatchObject({ id: "HL:BTC", price: 110, line: [100, 101, 103, 110] }); expect(b.body.markets[0].change).toBeCloseTo(10);
   });
   it("serves every pair the chart asks it for", () => { for (const p of PAIRS) expect(marketFromId(`FX:${p}`)).toMatchObject({ provider: "kraken" }); });
 });
@@ -49,9 +47,7 @@ describe("calculated currency pairs", () => {
     const page = await loadBars(marketFromId("FX:USDJPY")!, "15m", null, { fetcher, now: () => 1_800_000_000 });
     expect(page.bars[0].o).toBeCloseTo(150, 6); expect(page.bars[0].h).toBeCloseTo(151, 6); expect(page.bars[0].l).toBeCloseTo(149, 6); expect(page.bars[0].c).toBeCloseTo(150.5, 6);
   });
-  it("prices any pair from dollar rates and refuses a broken answer", async () => {
-    const r = { time: 1, pairs: {}, usd: { ZAR: 0.05, CNY: 0.14, EUR: 1.1 } };
-    expect(rateOf("USDZAR", r)).toBeCloseTo(20); expect(rateOf("EURCNH", r)).toBeCloseTo(1.1 / 0.14); expect(rateOf("USDTRY", r)).toBeNull();
+  it("refuses a broken answer and merges both contract lists", async () => {
     await expect(loadRates({ fetcher: async () => reply("<html>") })).rejects.toThrow("price source did not answer");
     expect(await loadMids({ fetcher: async (_u, i) => reply(String(i?.body).includes("xyz") ? { "xyz:GOLD": "4000" } : { BTC: "90000", X: "0" }) })).toEqual({ "xyz:GOLD": 4000, BTC: 90000 });
   });

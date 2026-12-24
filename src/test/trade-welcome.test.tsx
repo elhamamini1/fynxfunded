@@ -21,7 +21,7 @@ describe("FYNX Trade welcome page", () => {
   });
 
   it("shows real prices on the board and none when the source fails", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ time: 1_800_000_000_000, markets: [{ id: "HL:xyz:GOLD", price: 4123.5, change: -1.25, line: [4170, 4150, 4123.5] }, { id: "CB:BTC-USD", price: 90000, change: null, line: [1, 2] }, { id: "HL:other", price: 1, change: 1, line: [1, 2] }] }) })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ time: 1_800_000_000_000, markets: [{ id: "HL:xyz:GOLD", price: 4123.5, change: -1.25, line: [4170, 4150, 4123.5] }, { id: "HL:BTC", price: 90000, change: null, line: [1, 2] }, { id: "HL:other", price: 1, change: 1, line: [1, 2] }] }) })));
     show();
     const board = screen.getByTestId("market-board");
     expect(await within(board).findByText("4,123.50")).toBeInTheDocument();

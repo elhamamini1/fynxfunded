@@ -6,7 +6,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import TradeMark from "@/components/TradeMark";
 import { marketingPlans } from "@/lib/challengeConfig";
 import { cn } from "@/lib/utils";
-import { FOREX_PAIRS, forexMarketOpen } from "@/trade-access/instruments";
+import { forexMarketOpen } from "@/trade-access/instruments";
 import { TRADING_CENTRES, centreStatus, formatMinutes } from "@/trade-access/sessions";
 import { formatPrice, priceDigits } from "@/trade-chart/bars";
 import { FOREX_MARKETS, searchMarkets, STARTER_MARKETS } from "@/trade-chart/markets";
@@ -22,6 +22,7 @@ const DEMO = "/trade/demo", CHARTS = "/trade/charts", FUNDED = "/trade/access";
 const PARTNER_MAIL = "mailto:support@fynxfunded.com?subject=FYNX%20Trade%20partnership";
 const chart = (id: string) => `${CHARTS}?m=${encodeURIComponent(id)}`;
 const range = (sizes: number[]) => `$${Math.min(...sizes) / 1000}K to $${Math.max(...sizes) / 1000}K`;
+const TRADED_PAIRS = FOREX_MARKETS.filter(m => !m.closeOnly).length;
 const nav = [["Demo account", "#demo"], ["Platform", "#platform"], ["Markets", "#markets"], ["Partners", "#partners"], ["FAQ", "#faq"]] as const;
 const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const primary = `inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 ${ring}`;
@@ -32,9 +33,9 @@ const faqs = [
   { q: "Can I place trades today?", a: "Yes, on a demo account. Orders, stops and loss limits work on every market with demo money. Trading on FYNX Funded accounts is not open yet: it switches on account by account once FYNX connects its licensed price feed." },
   { q: "Is the demo free?", a: "Yes. You need a free FYNX login. Demo money has no value and cannot be paid out." },
   { q: "Do I need to download anything?", a: "No. FYNX Trade runs in your web browser on computer, tablet and phone." },
-  { q: "What can I trade?", a: `${FOREX_PAIRS.length} forex pairs, US stocks, stock indices, gold, silver, oil and gas, hundreds of cryptocurrencies, and tokens from decentralised exchanges.` },
+  { q: "What can I trade?", a: `${TRADED_PAIRS} forex pairs, US stocks, stock indices, gold, silver, oil and gas, hundreds of cryptocurrencies, and tokens from decentralised exchanges. ${FOREX_MARKETS.length - TRADED_PAIRS} less common forex pairs have charts with one official price a day.` },
   { q: "Does passing the practice challenge give me a funded account?", a: "No. It uses the same targets and limits as phase 1 of the 2-phase program so you can see if you are ready. A funded account comes from passing a FYNX Funded challenge." },
-  { q: "Where do the prices come from?", a: "From public markets: Kraken, Hyperliquid, Coinbase, GeckoTerminal and the European Central Bank. Stocks, indices and commodities are contracts that follow the real market. Prices can differ from a broker's." },
+  { q: "Where do the prices come from?", a: "From public markets: Kraken, Hyperliquid, GeckoTerminal and the European Central Bank. Stocks, indices, commodities and crypto are contracts that follow the real market. Prices can differ from a broker's." },
   { q: "Is the money on a funded account real?", a: "FYNX Funded evaluation and funded-stage accounts are simulated. Balances are virtual. Payout eligibility depends on your accepted agreement." },
 ];
 
@@ -138,7 +139,7 @@ export default function TradeWelcome() {
 }
 
 interface BoardRow { id: string; symbol: string; name: string; price?: number; change?: number; line?: number[] }
-const BOARD: BoardRow[] = [["CB:BTC-USD", "BTC/USD", "Bitcoin"], ["CB:ETH-USD", "ETH/USD", "Ethereum"], ["HL:xyz:GOLD", "GOLD", "Gold"], ["HL:xyz:SP500", "US500", "S&P 500"], ["HL:xyz:XYZ100", "US100", "US Tech 100"], ["HL:xyz:NVDA", "NVDA", "Nvidia"], ["HL:xyz:TSLA", "TSLA", "Tesla"], ["HL:xyz:CL", "WTI", "WTI crude oil"]].map(([id, symbol, name]) => ({ id, symbol, name }));
+const BOARD: BoardRow[] = [["HL:BTC", "BTC/USD", "Bitcoin"], ["HL:ETH", "ETH/USD", "Ethereum"], ["HL:xyz:GOLD", "GOLD", "Gold"], ["HL:xyz:SP500", "US500", "S&P 500"], ["HL:xyz:XYZ100", "US100", "US Tech 100"], ["HL:xyz:NVDA", "NVDA", "Nvidia"], ["HL:xyz:TSLA", "TSLA", "Tesla"], ["HL:xyz:CL", "WTI", "WTI crude oil"]].map(([id, symbol, name]) => ({ id, symbol, name }));
 
 /** Real prices and their last 24 hours, refreshed every minute through this site. */
 function MarketBoard() {
@@ -177,11 +178,11 @@ function Hours() {
 }
 
 const GROUPS: { group: MarketGroup; text: string; examples: [string, string][] }[] = [
-  { group: "Forex", text: `${FOREX_PAIRS.length} pairs: majors, crosses and exotics`, examples: [["EUR/USD", "FX:EURUSD"], ["GBP/JPY", "FX:GBPJPY"], ["USD/CAD", "FX:USDCAD"]] },
+  { group: "Forex", text: `${TRADED_PAIRS} pairs: majors and crosses`, examples: [["EUR/USD", "FX:EURUSD"], ["GBP/JPY", "FX:GBPJPY"], ["USD/CAD", "FX:USDCAD"]] },
   { group: "Stocks", text: "US companies, open around the clock", examples: [["Nvidia", "HL:xyz:NVDA"], ["Apple", "HL:xyz:AAPL"], ["Tesla", "HL:xyz:TSLA"]] },
   { group: "Indices", text: "The big stock indices", examples: [["US500", "HL:xyz:SP500"], ["US100", "HL:xyz:XYZ100"]] },
   { group: "Commodities", text: "Metals and energy", examples: [["Gold", "HL:xyz:GOLD"], ["Silver", "HL:xyz:SILVER"], ["Oil", "HL:xyz:CL"]] },
-  { group: "Crypto", text: "Hundreds of coins, spot and contracts", examples: [["Bitcoin", "CB:BTC-USD"], ["Ethereum", "CB:ETH-USD"], ["Solana", "CB:SOL-USD"]] },
+  { group: "Crypto", text: "Hundreds of coins, day and night", examples: [["Bitcoin", "HL:BTC"], ["Ethereum", "HL:ETH"], ["Solana", "HL:SOL"]] },
   { group: "Tokens", text: "New tokens on Solana, Base, Ethereum and more", examples: [["Browse tokens", ""]] },
 ];
 

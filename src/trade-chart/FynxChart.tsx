@@ -120,7 +120,7 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
       };
       let told = 0;
       const tell = () => { const now = Date.now(); if (now - told < 700 || e.replaying) return; told = now; const last = e.newest; if (last) outside.current.onPrice?.(market.id, last.c); };
-      stop = subscribe(market, tf, { onBars: b => { if (active) { e.push(b); tell(); } }, onTrade: t => { if (active) { e.trade(t); tell(); } }, onState: s => active && setFeed(s) });
+      stop = subscribe(market, tf, { onBars: b => { if (active) { e.push(b); tell(); } }, onState: s => active && setFeed(s) });
     }).catch(err => { if (active) { setStatus("error"); setProblem(err instanceof FeedError ? err.message : "Prices could not load. Try again."); } });
     return () => { active = false; stop?.(); };
     // The market object is rebuilt with fresh prices; its id decides whether this is a new market.
@@ -231,10 +231,10 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
       </div>
     </div>
 
-    {market.closeOnly && status === "ready" && <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t bg-secondary/40 px-3 py-2 text-xs"><span>The history of {market.symbol} has one price a day; the last price is live.</span>{onOtherChart && <button type="button" className="font-medium underline underline-offset-2" onClick={onOtherChart}>Open the TradingView chart for minute prices (TradingView gets your connection details)</button>}</div>}
+    {market.closeOnly && status === "ready" && <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t bg-secondary/40 px-3 py-2 text-xs"><span>{market.symbol} has one official price a day.</span>{onOtherChart && <button type="button" className="font-medium underline underline-offset-2" onClick={onOtherChart}>Open the TradingView chart for minute prices (TradingView gets your connection details)</button>}</div>}
     <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-t px-1.5 py-0.5 text-[11px] [scrollbar-width:none]">
       <div className="flex shrink-0" role="group" aria-label="Show a period">{RANGES.map(r => <button key={r.label} type="button" className={cn(`${button} h-8 px-2`)} onClick={() => range(r)}>{r.label}</button>)}</div>
-      <span className="ml-auto shrink-0 whitespace-nowrap pl-3 pr-1.5 text-muted-foreground">{market.kind}</span>
+      <span className="ml-auto shrink-0 whitespace-nowrap pl-3 pr-1.5 text-muted-foreground">{market.provider === "gecko" ? <a href="https://www.geckoterminal.com" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">Powered by GeckoTerminal</a> : market.kind}</span>
     </div>
 
     <MarketPicker open={picker} onOpenChange={setPicker} onPick={pickMarket} recent={prefs.recent} current={market.id} />
@@ -252,7 +252,7 @@ function Legend({ market, tf, feed, replaying, indicators, bind, digits, onRemov
   }, []);
   const d = digits(), b = h?.bar, base = b ? (market.closeOnly || !h?.prev ? h?.prev?.c ?? b.o : h.prev.c) : 0, move = b && base ? b.c - base : 0, tone = move >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
   const values = useMemo(() => new Map(h?.values.map(v => [v.id, v.text])), [h]);
-  return <div className="pointer-events-none absolute left-2 right-20 top-1.5 flex flex-col items-start text-xs leading-5 [&>div]:rounded [&>div]:bg-card/80 [&>div]:px-1" data-testid="chart-legend">
+  return <div className="pointer-events-none absolute left-2 right-20 top-1.5 flex flex-col items-start text-xs leading-5 [&>div]:rounded [&>div]:px-1 sm:[&>div]:bg-card/80" style={{ textShadow: "0 0 3px hsl(var(--card)), 0 0 3px hsl(var(--card)), 0 0 5px hsl(var(--card))" }} data-testid="chart-legend">
     <div className="flex flex-wrap items-center gap-x-2"><span className="font-semibold">{market.name}</span><span className="text-muted-foreground">{tf}</span>
       {replaying ? <span className="font-medium text-primary">Replay</span> : feed && <span className={`inline-flex items-center gap-1 ${feed === "live" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`} data-testid="feed-state"><span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />{STATE_TEXT[feed]}</span>}</div>
     {b && <div className="flex flex-wrap gap-x-2 tabular-nums">

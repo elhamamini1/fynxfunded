@@ -1,5 +1,5 @@
-import { loadMids, loadPools, loadRates, rateOf, type FeedDeps } from "@/trade-chart/feeds";
-import { FOREX_MARKETS, isCross, KRAKEN_FX, USD_LEGS } from "@/trade-chart/markets";
+import { loadMids, loadPools, loadRates, type FeedDeps } from "@/trade-chart/feeds";
+import { FOREX_MARKETS, isCross, marketFromId, KRAKEN_FX, USD_LEGS } from "@/trade-chart/markets";
 import type { Market } from "@/trade-chart/types";
 
 /**
@@ -34,8 +34,8 @@ export class DemoPrices {
   /** Asks every source once now (after coming back to the page, or when a new market is opened). */
   async refresh() { await Promise.allSettled([this.readMids(), this.readRates(), this.readPools()]); if (!this.stopped) this.onPrices(); }
 
-  /** The live chart's own price for a market. */
-  fromChart(id: string, price: number) { const now = this.now(); if (!(price > 0)) return; this.chartAt.set(id, now); this.book.set(id, { price, time: now }); this.onPrices(); }
+  /** The live chart's own price for a market. A once-a-day official rate is not a price to trade on. */
+  fromChart(id: string, price: number) { const now = this.now(); if (!(price > 0) || marketFromId(id)?.closeOnly) return; this.chartAt.set(id, now); this.book.set(id, { price, time: now }); this.onPrices(); }
 
   private now() { return (this.deps.now ?? Date.now)(); }
   private put(id: string, price: number | null | undefined) {
@@ -54,9 +54,8 @@ export class DemoPrices {
     this.legs = usd;
     for (const m of FOREX_MARKETS) {
       const p = r.pairs[m.code];
-      if (KRAKEN_FX.has(m.code)) this.put(m.id, p ? (p[0] + p[1]) / 2 : null); else if (!isCross(m.code)) this.put(m.id, rateOf(m.code, r));
+      if (KRAKEN_FX.has(m.code)) this.put(m.id, p ? (p[0] + p[1]) / 2 : null); 
     }
-    for (const m of this.wanted()) if (m.provider === "coinbase") this.put(m.id, r.usd[m.code.split("-")[0]]);
     this.crosses();
   }
   /** Pairs worked out from two dollar prices, like their charts. */

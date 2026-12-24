@@ -1,15 +1,17 @@
 # Changelog
 
-## 2026-12-24 16:30 UTC — FYNX Trade: demo trading on every market, black and white landing page, EUR/USD chart fixed
+## 2026-12-24 17:30 UTC — FYNX Trade: free demo trading on every market, black and white landing page, EUR/USD chart fixed
 
 - Demo trading is open to everyone with a free FYNX login: https://www.fynxfunded.com/trade/demo. Pick $5K to $200K of demo money, then practice freely or with the limits of phase 1 of the 2-phase challenge.
+- Getting a demo is free and short: "Start free demo" opens a sign-up with email and password (name optional), or Google or Apple. After the link in the email is opened, the demo opens by itself. No payment. People who already used a demo on the device are asked to log in instead.
 - Trade from the chart: Sell and Buy buttons above the chart, trades drawn on it with their profit, stop and target lines you drag, limit and stop orders, stops typed in dollars, partial close, reverse and close all. Five sections like MetaTrader: Quotes, Chart, Trade, History, Account.
-- Every market of the chart can be traded: 45 forex pairs, stocks, indices, commodities, crypto and tokens. Prices refresh every 5 to 25 seconds.
+- Tradable: 21 forex pairs, stocks, indices, commodities, crypto and tokens. Prices refresh every 5 to 25 seconds. The other 24 forex pairs have one official price a day and are for charts only.
+- Coinbase prices were removed from the charts. Its market data terms (updated 2026-08-07) do not allow showing its prices to visitors without written consent. Crypto now comes from Hyperliquid; old links and lists open the same coin there. GeckoTerminal charts carry the credit and link it asks for.
 - The demo runs FYNX's own trading engine in the trader's browser. It is saved on the device and in the trader's own profile (`users/{uid}.fynxDemo`). Prices missed while the page was closed are played through when the trader comes back, so stops still count. Because it runs in the browser, a demo result can be altered by its owner: never use it to grant a challenge or a payout.
 - Spread and leverage of the demo (forex 1:100, indices and commodities 1:50, stocks 1:10, crypto 1:5, tokens 1:1) are typical examples in `src/trade-demo/specs.ts`, not FYNX Funded's terms.
 - Landing page https://www.fynxfunded.com/trade is new, in black and white like FYNX Funded, with a board of live prices. The terminal and charts lost their gold color too; green and red are only used for profit, loss and candles.
 - Fixed: EUR/USD, GBP/USD, USD/CHF, USD/CAD, AUD/USD, EUR/GBP and EUR/CHF charts did not load on the live site, because Kraken refuses calls from web pages. They now load through the site's own price service (`api/market.js`).
-- 14 more forex pairs, such as USD/JPY and GBP/JPY, have minute charts, worked out from two dollar prices. 24 less common pairs still show one official rate a day, with a live last price.
+- 14 more forex pairs, such as USD/JPY and GBP/JPY, have minute charts, worked out from two dollar prices. 24 less common pairs still show one official rate a day.
 - Not changed: trading on funded accounts is still closed until the trading server and a licensed price feed are connected. No Firestore rules, payments or evaluation results were changed.
 
 ## 2026-12-24 09:30 UTC — FYNX Trade has its own chart, for many more markets; owner login explained and prepared

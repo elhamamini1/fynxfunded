@@ -8,11 +8,11 @@ import LiveGate, { PRICE_SOURCES, readChartConsent, saveChartConsent } from "@/t
 import { marketFromId } from "@/trade-chart/markets";
 import type { Market } from "@/trade-chart/types";
 
-/** The FYNX chart on its own page: no account needed, view only. The market is kept in the address (?m=CB:BTC-USD). */
+/** The FYNX chart on its own page: no account needed, view only. The market is kept in the address (?m=HL:BTC). */
 export default function TradeCharts() {
   const [params, setParams] = useSearchParams(), { resolvedTheme } = useTheme();
   const [live, setLive] = useState(readChartConsent), [picked, setPicked] = useState<Market | null>(null);
-  const id = params.get("m"), market = picked && picked.id === id ? picked : marketFromId(id) ?? marketFromId("CB:BTC-USD")!;
+  const id = params.get("m"), market = picked && picked.id === id ? picked : marketFromId(id) ?? marketFromId("HL:BTC")!;
   const choose = (m: Market) => { setPicked(m); setParams({ m: m.id }, { replace: true }); };
   const allow = (on: boolean) => { saveChartConsent(on); setLive(on); };
   return <div className="fynx-terminal flex h-[100dvh] flex-col bg-background text-foreground antialiased">

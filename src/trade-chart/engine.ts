@@ -110,10 +110,6 @@ export class ChartEngine {
     this.sync();
   }
   push(fresh: Candle[]) { this.change(mergeBars(this.all, fresh)); }
-  trade(t: { price: number; size: number; time: number }) {
-    const b = applyTrade(this.all, TF_SECONDS[this.tf], t);
-    if (b) this.change(mergeBars(this.all, [b]));
-  }
   private change(next: Candle[]) {
     const added = next.length - this.all.length, follow = this.right >= this.all.length - 1;
     this.all = next;

@@ -15,7 +15,7 @@ import { isDeviceKey, profileCopy, readDevice, trimmed, writeDevice, type CloudC
  * One trader's demo account: FYNX's own trading engine (LocalVenue) running in
  * the browser on public prices, saved to the device and the trader's profile.
  */
-export const WATCH_DEFAULT = ["FX:EURUSD", "FX:GBPUSD", "FX:USDJPY", "HL:xyz:GOLD", "HL:xyz:XYZ100", "HL:xyz:SP500", "CB:BTC-USD", "CB:ETH-USD", "CB:SOL-USD", "HL:xyz:NVDA", "HL:xyz:TSLA", "HL:xyz:AAPL"];
+export const WATCH_DEFAULT = ["FX:EURUSD", "FX:GBPUSD", "FX:USDJPY", "HL:xyz:GOLD", "HL:xyz:XYZ100", "HL:xyz:SP500", "HL:BTC", "HL:ETH", "HL:SOL", "HL:xyz:NVDA", "HL:xyz:TSLA", "HL:xyz:AAPL"];
 /** Free prices refresh every 5–25 seconds; older than this is not traded on. */
 export const MAX_PRICE_AGE_MS = 90_000;
 
@@ -195,6 +195,7 @@ export class DemoDesk {
   /** Engine messages use internal names: show the trader's. */
   private plain(text: string) { let out = text; for (const [symbol, d] of this.demos) out = out.split(symbol).join(d.market.symbol); return out; }
   place(m: Market, order: Omit<OrderRequest, "symbol">) {
+    if (m.closeOnly) return Promise.reject(new EngineError("no_quote", `${m.symbol} has one official price a day, so it is for charts only.`));
     const q = this.quote(m); if (!q || !this.save) return Promise.reject(new EngineError("no_quote", `No price for ${m.symbol} right now. Try again in a moment.`));
     const symbol = symbolOf(m); this.add(q.demo);
     if (!this.save.markets[symbol]) { const { price: _p, change: _c, volume: _v, ...market } = m; this.save = { ...this.save, markets: { ...this.save.markets, [symbol]: { ...q.demo, market } } }; }

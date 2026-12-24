@@ -5,4 +5,7 @@ export function safeAuthDestination(value: unknown): string | null {
   return value;
 }
 export const authDestinationFromSearch = (search: string) => safeAuthDestination(new URLSearchParams(search).get('next'));
+/** Demo accounts are free: people who come for one see the short sign-up. */
+export const isDemoDestination = (value: string | null) => !!value && /^\/trade\/demo(?:\?|$)/.test(value);
+export const signupPath = (destination: string) => `/signup?next=${encodeURIComponent(safeAuthDestination(destination) || '/dashboard')}`;
 export const loginPath = (destination: string) => `/login?next=${encodeURIComponent(safeAuthDestination(destination) || '/dashboard')}`;

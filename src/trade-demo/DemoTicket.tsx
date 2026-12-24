@@ -41,6 +41,8 @@ export default function DemoTicket({ desk, market, balance, freeMargin, disabled
   };
   const figure = (label: string, value: string, tone = "") => <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className={cn("font-mono tabular-nums", tone)}>{value}</dd></div>;
 
+  if (market.closeOnly) return <p className="p-4 text-sm text-muted-foreground" data-testid="demo-ticket">{market.symbol} is for charts only: it has one official price a day.</p>;
+
   return <div className="space-y-4 p-4" data-testid="demo-ticket">
     <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1" role="group" aria-label="Order type">{([["market", "Market"], ["limit", "Limit"], ["stop", "Stop"]] as const).map(([id, text]) => <button key={id} type="button" aria-pressed={type === id} onClick={() => { setType(id); if (id !== "market" && !price && q) setPrice(((q.quote.bid + q.quote.ask) / 2).toFixed(digits)); }} className={cn("rounded-md py-2 text-xs font-semibold", type === id ? "bg-background shadow-sm" : "text-muted-foreground")}>{text}</button>)}</div>
     {type !== "market" && <label className="block text-xs text-muted-foreground">{type === "limit" ? "Buy lower or sell higher than now, at" : "Buy higher or sell lower than now, at"}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} className={cn(field, "mt-1 text-foreground")} /></label>}

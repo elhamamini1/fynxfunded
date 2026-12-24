@@ -6,7 +6,7 @@ import { mapFirebaseError } from "@/lib/auth-error-map";
 import { onIdTokenChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { mfaStatus } from "@/services/security";
-import { authDestinationFromSearch } from "@/lib/auth-destination";
+import { authDestinationFromSearch, isDemoDestination } from "@/lib/auth-destination";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -21,7 +21,9 @@ export default function Login() {
   const [error, setError] = useState("");
   const [redirectDismissed, setRedirectDismissed] = useState(false);
   const location = useLocation();
-  const { signIn, signInWithGoogle, signInWithApple, signOut, sendEmailVerification } = useAuth();
+  const { signIn, signInWithGoogle, signInWithApple, signOut, sendEmailVerification, refreshUser } = useAuth();
+  const demo = isDemoDestination(authDestinationFromSearch(location.search));
+  const refresh = useRef(refreshUser); refresh.current = refreshUser;
 
   // Show message from redirect (e.g. email verification required)
   const redirectMessage = (location.state as any)?.message || "";
@@ -29,7 +31,7 @@ export default function Login() {
   useEffect(() => {
     if (!auth) return;
     let active = true;
-    let generation = 0;
+    let generation = 0, rechecked = false;
     const unsubscribe = onIdTokenChanged(auth, async (user) => {
       const turn = ++generation;
       if (!user) {
@@ -39,6 +41,8 @@ export default function Login() {
       if (!user.emailVerified) {
         setEmail(user.email || ""); setVerificationPending(true);
         setTwoFactorRequired(false);
+        // Coming back from the link in the email: ask once whether the address is confirmed now.
+        if (!rechecked) { rechecked = true; try { await refresh.current(); } catch { /* Not confirmed yet: the resend button stays. */ } }
         return;
       }
       try {
@@ -105,7 +109,7 @@ export default function Login() {
           <Link to="/" className="text-2xl font-bold tracking-tight">
             FYNX<span className="text-muted-foreground font-light ml-1">Funded</span>
           </Link>
-          <h1 className="mt-2 text-sm font-normal text-muted-foreground">Welcome back. Log in to your dashboard.</h1>
+          <h1 className="mt-2 text-sm font-normal text-muted-foreground">{demo ? "Log in to open your free demo account." : "Welcome back. Log in to your dashboard."}</h1>
         </div>
 
         {displayError && <p role="alert" className="text-sm text-destructive mb-4 text-center">{displayError}</p>}

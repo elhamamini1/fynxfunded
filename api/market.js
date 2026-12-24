@@ -6,13 +6,13 @@
  * below can be reached.
  *
  *   /api/market?src=fx-bars&pair=EURUSD&interval=15   Kraken bars (its own reply)
- *   /api/market?src=fx                                currency and coin prices now
+ *   /api/market?src=fx                                currency prices now
  *   /api/market?src=board                             a few headline markets with a 24-hour line
  */
 export const PAIRS = ["EURUSD", "GBPUSD", "USDCHF", "USDCAD", "AUDUSD", "EURGBP", "EURCHF"];
 export const INTERVALS = ["1", "5", "15", "30", "60", "240", "1440", "10080"];
 export const BOARD = [
-  ["CB:BTC-USD", "BTC/USD", "Bitcoin", "BTC"], ["CB:ETH-USD", "ETH/USD", "Ethereum", "ETH"], ["HL:xyz:GOLD", "GOLD", "Gold", "xyz:GOLD"], ["HL:xyz:SP500", "US500", "S&P 500", "xyz:SP500"],
+  ["HL:BTC", "BTC/USD", "Bitcoin", "BTC"], ["HL:ETH", "ETH/USD", "Ethereum", "ETH"], ["HL:xyz:GOLD", "GOLD", "Gold", "xyz:GOLD"], ["HL:xyz:SP500", "US500", "S&P 500", "xyz:SP500"],
   ["HL:xyz:XYZ100", "US100", "US Tech 100", "xyz:XYZ100"], ["HL:xyz:NVDA", "NVDA", "Nvidia", "xyz:NVDA"], ["HL:xyz:TSLA", "TSLA", "Tesla", "xyz:TSLA"], ["HL:xyz:CL", "WTI", "WTI crude oil", "xyz:CL"],
 ];
 const KRAKEN = "https://api.kraken.com/0/public", HL = "https://api.hyperliquid.xyz/info";
@@ -26,17 +26,14 @@ const ask = body => read(HL, { method: "POST", headers: { "Content-Type": "appli
 const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
 
 export async function fxNow() {
-  const [kraken, rates] = await Promise.allSettled([read(`${KRAKEN}/Ticker?pair=${PAIRS.join(",")}`), read("https://api.coinbase.com/v2/exchange-rates?currency=USD")]);
-  const pairs = {}, usd = {};
-  if (kraken.status === "fulfilled") for (const [key, v] of Object.entries(kraken.value?.result ?? {})) {
+  const reply = await read(`${KRAKEN}/Ticker?pair=${PAIRS.join(",")}`), pairs = {};
+  for (const [key, v] of Object.entries(reply?.result ?? {})) {
     // Kraken names some pairs ZEURZUSD: compare without its extra letters.
     const name = PAIRS.find(p => key === p || key === `Z${p.slice(0, 3)}Z${p.slice(3)}`), bid = num(v?.b?.[0]), offer = num(v?.a?.[0]);
     if (name && bid && offer && offer >= bid) pairs[name] = [bid, offer];
   }
-  // One dollar buys this many units: turned into dollars for one unit.
-  if (rates.status === "fulfilled") for (const [code, v] of Object.entries(rates.value?.data?.rates ?? {})) { const n = num(v); if (n) usd[code] = Number((1 / n).toPrecision(10)); }
-  if (!Object.keys(pairs).length && !Object.keys(usd).length) throw Error("no source answered");
-  return { time: Date.now(), pairs, usd };
+  if (!Object.keys(pairs).length) throw Error("no source answered");
+  return { time: Date.now(), pairs };
 }
 
 export async function board() {

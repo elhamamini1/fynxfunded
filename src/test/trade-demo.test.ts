@@ -16,7 +16,7 @@ let n = 0; const newId = (p: string) => `${p}_${++n}`;
 
 describe("demo contracts", () => {
   it("gives every market a name the engine can turn into dollars", () => {
-    for (const m of [BTC, GOLD, EURUSD, M("CB:ETH-USD"), M("HL:xyz:NVDA")]) { const s = symbolOf(m); expect(marketIdOf(s)).toBe(m.id); expect(specOf(demoMarket(m, 100)).quote).toMatch(/^[A-Z]{3}$/); }
+    for (const m of [BTC, GOLD, EURUSD, M("HL:ETH"), M("HL:xyz:NVDA")]) { const s = symbolOf(m); expect(marketIdOf(s)).toBe(m.id); expect(specOf(demoMarket(m, 100)).quote).toMatch(/^[A-Z]{3}$/); }
     expect(specOf(demoMarket(GBPJPY, 200))).toMatchObject({ base: "GBP", quote: "JPY", contractSize: 100_000, leverage: 100, maxLots: 50 });
     expect(specOf(demoMarket(GOLD, 4000))).toMatchObject({ quote: "USD", contractSize: 1, leverage: 50 });
   });
@@ -80,7 +80,7 @@ describe("the demo account", () => {
   const cloud = { saved: null as DemoSave | null, read: async () => cloud.saved, write: async (_: string, s: DemoSave) => { cloud.saved = s; } };
   const fetcher = async (u: string, i?: RequestInit) => {
     const body = i?.body ? JSON.parse(String(i.body)) : null, ok = (d: unknown) => ({ ok: true, status: 200, json: async () => d }) as Response;
-    if (u.includes("src=fx")) return ok({ time: now, pairs: { EURUSD: [1.0999, 1.1001], GBPUSD: [1.2999, 1.3001] }, usd: { EUR: 1.1, GBP: 1.3, JPY: 1 / 160, ZAR: 0.05 } });
+    if (u.includes("src=fx")) return ok({ time: now, pairs: { EURUSD: [1.0999, 1.1001], GBPUSD: [1.2999, 1.3001] } });
     if (body?.type === "allMids") return ok(body.dex ? Object.fromEntries(Object.entries(mids).filter(([k]) => k.startsWith("xyz:"))) : Object.fromEntries(Object.entries(mids).filter(([k]) => !k.startsWith("xyz:"))));
     if (body?.type === "candleSnapshot") { if (broken) throw Error("down"); return ok((bars[body.req.coin] ?? []).map(([t, o, h, l, c]) => ({ t, o, h, l, c, v: 1 }))); }
     return ok({});
@@ -103,8 +103,12 @@ describe("the demo account", () => {
     const d = await desk(); await d.begin({ size: 5_000, mode: "free" });
     await expect(d.place(BTC, { side: "buy", type: "market", lots: 0.01, stopLoss: 120_000 } as never)).rejects.toThrow();
     await expect(d.place(BTC, { side: "buy", type: "market", lots: 5 } as never)).rejects.toThrow(/margin/i);
-    await expect(d.place(M("CB:ETH-USD"), { side: "buy", type: "market", lots: 1 } as never)).rejects.toThrow("No price for ETH/USD");
+    await expect(d.place(M("HL:ETH"), { side: "buy", type: "market", lots: 1 } as never)).rejects.toThrow("No price for ETH/USD");
     expect(d.view.save!.state.positions).toHaveLength(0);
+  });
+  it("does not trade pairs that only have one official price a day", async () => {
+    const zar = M("FX:USDZAR"), d = await desk(); await d.begin({ size: 5_000, mode: "free" }); d.focus(zar); d.prices.fromChart(zar.id, 16.7);
+    expect(d.quote(zar)).toBeNull(); await expect(d.place(zar, { side: "buy", type: "market", lots: 0.01 } as never)).rejects.toThrow("one official price a day");
   });
   it("keeps the account on the device and in the profile, and opens the newest copy", async () => {
     const d = await desk(); await d.begin({ size: 25_000, mode: "challenge" }); await d.place(GOLD, { side: "sell", type: "market", lots: 1 } as never); d.stop(); await Promise.resolve();

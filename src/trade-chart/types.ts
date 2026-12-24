@@ -16,10 +16,10 @@ export type MarketGroup = "Forex" | "Stocks" | "Indices" | "Commodities" | "Cryp
 export const MARKET_GROUPS: readonly MarketGroup[] = ["Forex", "Stocks", "Indices", "Commodities", "Crypto", "Tokens"];
 
 /** Where a market's bars come from. */
-export type Provider = "kraken" | "cross" | "ecb" | "hyperliquid" | "coinbase" | "gecko";
+export type Provider = "kraken" | "cross" | "ecb" | "hyperliquid" | "gecko";
 
 export interface Market {
-  /** Stable id used in links and saved drawings, e.g. "HL:xyz:NVDA", "CB:BTC-USD", "FX:EURUSD". */
+  /** Stable id used in links and saved drawings, e.g. "HL:xyz:NVDA", "HL:BTC", "FX:EURUSD". */
   id: string;
   provider: Provider;
   /** The provider's own name for the market. */

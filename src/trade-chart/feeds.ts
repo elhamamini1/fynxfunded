@@ -1,18 +1,19 @@
 import { bar, bucketStart, compact, group, tidy } from "./bars";
-import { coinbaseMarket, hyperliquidMarket, tokenMarket, USD_LEGS } from "./markets";
+import { hyperliquidMarket, tokenMarket, USD_LEGS } from "./markets";
 import { TF_SECONDS, type Candle, type Market, type Timeframe } from "./types";
 
 /**
  * Public market data for the FYNX chart, read straight from each source by the
- * visitor's browser, nothing about the trader is sent. Two go through this site's
- * own cached price service (api/market.js):
+ * visitor's browser, nothing about the trader is sent. Kraken goes through this
+ * site's own cached price service (api/market.js):
  *
  * - Kraken: spot currency pairs (it refuses direct calls from web pages; live bars come over WebSocket)
- * - Coinbase exchange rates: today's price of the other currencies
  * - Hyperliquid: stocks, indices, commodities and crypto perpetual contracts
- * - Coinbase Exchange: spot crypto
  * - GeckoTerminal: tokens on decentralised exchanges
  * - Frankfurter: European Central Bank daily reference rates
+ *
+ * Before adding a source, read its terms: Coinbase and OKX, for example, do not
+ * allow showing their market data to visitors.
  *
  * Display only. These prices never reach the trading engine, which fills orders
  * from its own licensed feed. The hosts are allowed in vercel.json (connect-src).
@@ -24,7 +25,6 @@ export interface FeedDeps { fetcher?: Fetcher; Socket?: typeof WebSocket; now?: 
 
 const HL_INFO = "https://api.hyperliquid.xyz/info", HL_WS = "wss://api.hyperliquid.xyz/ws";
 const PRICES = "/api/market", KRAKEN_WS = "wss://ws.kraken.com/v2";
-const COINBASE = "https://api.exchange.coinbase.com", COINBASE_WS = "wss://ws-feed.exchange.coinbase.com";
 const GECKO = "https://api.geckoterminal.com/api/v2", ECB = "https://api.frankfurter.dev/v1";
 
 export class FeedError extends Error {}
@@ -48,7 +48,6 @@ const hl = (body: unknown, deps: FeedDeps) => json(HL_INFO, deps, { method: "POS
 export interface Page { bars: Candle[]; /** false: the source has nothing older. */ more: boolean }
 
 /** Bars a source offers itself, and the size they are combined into when it does not offer the timeframe. */
-const CB_BASE: Record<Timeframe, number> = { "1m": 60, "5m": 300, "15m": 900, "30m": 900, "1H": 3600, "4H": 3600, "1D": 86_400, "1W": 86_400 };
 const HL_TF: Record<Timeframe, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1H": "1h", "4H": "4h", "1D": "1d", "1W": "1w" };
 const GT_BASE: Record<Timeframe, [string, number, number]> = {
   "1m": ["minute", 1, 60], "5m": ["minute", 5, 300], "15m": ["minute", 15, 900], "30m": ["minute", 15, 900],
@@ -84,16 +83,6 @@ export async function loadBars(m: Market, tf: Timeframe, before: number | null =
       };
       const [a, b] = await Promise.all([leg(m.code.slice(0, 3)), leg(m.code.slice(3))]), bars = crossBars(a, b);
       return { bars: tf === "1W" ? group(bars, sec) : bars, more: false };
-    }
-    case "coinbase": {
-      const base = CB_BASE[tf], pages = before === null ? 3 : 2;
-      const parts = await Promise.all(Array.from({ length: pages }, (_, i) => {
-        const to = Math.min(end, now) - i * 299 * base, from = to - 299 * base;
-        return json(`${COINBASE}/products/${encodeURIComponent(m.code)}/candles?granularity=${base}&start=${new Date(from * 1000).toISOString()}&end=${new Date(to * 1000).toISOString()}`, deps);
-      }));
-      // Coinbase order: time, low, high, open, close, volume.
-      const all = tidy(parts.flat().map((r: any) => bar(r?.[0], r?.[3], r?.[2], r?.[1], r?.[4], r?.[5])));
-      return { bars: wholeGroups(all, base, sec, before), more: all.length > 1 };
     }
     case "gecko": {
       const [unit, size, base] = GT_BASE[tf], cut = m.code.indexOf(":"), net = m.code.slice(0, cut), pool = m.code.slice(cut + 1);
@@ -139,8 +128,6 @@ function wholeGroups(list: Candle[], base: number, sec: number, before: number |
 export interface LiveHandlers {
   /** Newest bars (already in the chart's timeframe): same time replaces, later time is added. */
   onBars: (bars: Candle[]) => void;
-  /** One trade to fold into the newest bar. */
-  onTrade: (t: { price: number; size: number; time: number }) => void;
   onState: (s: FeedState) => void;
 }
 
@@ -159,16 +146,9 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
   };
 
   if (m.provider === "ecb") {
-    // History is one rate a day; the newest point follows today's live rate.
+    // One official rate a day: nothing to follow.
     h.onState("daily");
-    const read = async () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      const p = await loadRates(deps).then(r => rateOf(m.code, r)).catch(() => null);
-      if (stopped || !p) return;
-      const b = bar(bucketStart(now() / 1000, sec), p, p, p, p); if (b) { h.onBars([b]); h.onState("polling"); }
-    };
-    void read(); const t = setInterval(() => void read(), 20_000);
-    return () => { stopped = true; clearInterval(t); };
+    return () => { stopped = true; };
   }
   if (m.provider === "gecko" || m.provider === "cross" || !Socket) {
     h.onState("polling");
@@ -176,24 +156,20 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
     return () => { stopped = true; clearInterval(t); };
   }
 
-  const url = m.provider === "hyperliquid" ? HL_WS : m.provider === "kraken" ? KRAKEN_WS : COINBASE_WS;
+  const url = m.provider === "hyperliquid" ? HL_WS : KRAKEN_WS;
   const krakenPair = `${m.code.slice(0, 3)}/${m.code.slice(3)}`;
   const hello = () => m.provider === "hyperliquid" ? { method: "subscribe", subscription: { type: "candle", coin: m.code, interval: HL_TF[tf] } }
-    : m.provider === "kraken" ? { method: "subscribe", params: { channel: "ohlc", symbol: [krakenPair], interval: sec / 60, snapshot: false } }
-    : { type: "subscribe", product_ids: [m.code], channels: ["ticker", "heartbeat"] };
+    : { method: "subscribe", params: { channel: "ohlc", symbol: [krakenPair], interval: sec / 60, snapshot: false } };
 
   const read = (d: any) => {
     if (m.provider === "hyperliquid") {
       if (d?.channel !== "candle") return;
       const bars = tidy((Array.isArray(d.data) ? d.data : [d.data]).filter((r: any) => r?.s === m.code && r?.i === HL_TF[tf]).map((r: any) => bar(Number(r.t) / 1000, r.o, r.h, r.l, r.c, r.v)));
       if (bars.length) h.onBars(bars);
-    } else if (m.provider === "kraken") {
+    } else {
       if (d?.channel !== "ohlc" || !Array.isArray(d.data)) return;
       const bars = tidy(d.data.filter((r: any) => r?.symbol === krakenPair).map((r: any) => bar(Date.parse(r.interval_begin) / 1000, r.open, r.high, r.low, r.close, r.volume)));
       if (bars.length) h.onBars(bars);
-    } else if (d?.type === "ticker" && d.product_id === m.code) {
-      const price = Number(d.price), time = Date.parse(d.time) / 1000;
-      if (price > 0 && Number.isFinite(time)) h.onTrade({ price, size: Number(d.last_size) || 0, time });
     }
   };
 
@@ -209,7 +185,7 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
       lastMessage = now();
       let d: any; try { d = JSON.parse(e.data as string); } catch { return; }
       // Quiet markets send no bars for a while: an accepted subscription already counts as live.
-      const accepted = d?.channel === "subscriptionResponse" || (d?.method === "subscribe" && d.success === true) || d?.type === "subscriptions" || d?.channel === "candle" || d?.channel === "ohlc" || d?.type === "ticker";
+      const accepted = d?.channel === "subscriptionResponse" || (d?.method === "subscribe" && d.success === true) || d?.channel === "candle" || d?.channel === "ohlc";
       if (accepted) { tries = 0; h.onState("live"); }
       read(d);
     };
@@ -224,7 +200,7 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
   const beat = setInterval(() => {
     if (!ws || ws.readyState !== 1) return;
     if (now() - lastMessage > 40_000) { const s = ws; ws = null; try { s.close(); } catch { /* already closed */ } again(); return; }
-    if (m.provider !== "coinbase") try { ws.send(JSON.stringify({ method: "ping" })); } catch { /* closing */ }
+    try { ws.send(JSON.stringify({ method: "ping" })); } catch { /* closing */ }
   }, 15_000);
   // Phones freeze background tabs: fill the gap when the trader comes back.
   const back = () => { if (document.visibilityState === "visible") { void refill(); if (!ws) { clearTimeout(retry); tries = Math.max(tries, 1); open(); } } };
@@ -239,16 +215,11 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
 
 /* ---- prices right now ---- */
 
-export interface Rates { time: number; /** Kraken bid and offer. */ pairs: Record<string, [number, number]>; /** Dollars for one unit of a currency or coin. */ usd: Record<string, number> }
+export interface Rates { time: number; /** Kraken bid and offer. */ pairs: Record<string, [number, number]> }
 export async function loadRates(deps: FeedDeps = {}): Promise<Rates> {
   const d = await json(`${PRICES}?src=fx`, deps);
-  if (!d || typeof d.usd !== "object" || typeof d.pairs !== "object" || !Number.isFinite(d.time)) throw new FeedError("The price source did not answer. Try again.");
+  if (!d || typeof d.pairs !== "object" || !Number.isFinite(d.time)) throw new FeedError("The price source did not answer. Try again.");
   return d;
-}
-/** A pair's price from the dollar rates; the offshore yuan uses the onshore rate, like its history. */
-export function rateOf(symbol: string, r: Rates): number | null {
-  const usd = (c: string) => (c === "USD" ? 1 : r.usd[c === "CNH" ? "CNY" : c]), a = usd(symbol.slice(0, 3)), b = usd(symbol.slice(3));
-  return a > 0 && b > 0 ? a / b : null;
 }
 /** Middle prices of every Hyperliquid contract, by its own name. */
 export async function loadMids(deps: FeedDeps = {}): Promise<Record<string, number>> {
@@ -283,13 +254,6 @@ export async function loadHyperliquid(deps: FeedDeps = {}): Promise<Market[]> {
     });
   }
   return out.sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
-}
-
-/** Every coin Coinbase trades against the dollar right now. */
-export async function loadCoinbase(deps: FeedDeps = {}): Promise<Market[]> {
-  const rows = await json(`${COINBASE}/products`, deps);
-  return (Array.isArray(rows) ? rows : []).filter((p: any) => p?.quote_currency === "USD" && p.status === "online" && !p.trading_disabled && /^[A-Z0-9]{1,15}-USD$/.test(p.id))
-    .map((p: any) => { const inc = String(p.quote_increment ?? ""), digits = /^0\.0*1$/.test(inc) ? inc.length - 2 : undefined; return coinbaseMarket(p.id, digits); });
 }
 
 /** Token pools on decentralised exchanges, by name, ticker or contract address. */

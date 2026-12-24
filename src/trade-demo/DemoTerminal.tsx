@@ -23,7 +23,7 @@ import { toast } from "./notify";
 
 type Tab = "quotes" | "chart" | "trade" | "history" | "account";
 const TABS = [["quotes", "Quotes", ListOrdered], ["chart", "Chart", LineChart], ["trade", "Trade", BarChart3], ["history", "History", History], ["account", "Account", User]] as const;
-const FIRST_MARKET = "CB:BTC-USD";
+const FIRST_MARKET = "HL:BTC";
 
 /** /trade/demo: practice trading on every market with demo money. Needs a FYNX login, nothing else. */
 export default function DemoTerminal() {
@@ -111,11 +111,11 @@ function Terminal({ uid }: { uid: string }) {
 
       <section className={show("chart")} aria-label="Chart">
         <h1 className="sr-only">{market.symbol} demo trading</h1>
-        <div className="flex shrink-0 items-stretch gap-2 border-b p-2" data-testid="chart-trade-bar">
+        {market.closeOnly ? <p className="shrink-0 border-b px-3 py-3 text-sm" data-testid="chart-only">{market.symbol} has one official price a day, so you can look at it but not trade it. Pick a pair like EUR/USD or GBP/JPY to trade.</p> : <div className="flex shrink-0 items-stretch gap-2 border-b p-2" data-testid="chart-trade-bar">
           {(["sell", "buy"] as const).map(s => <button key={s} type="button" disabled={!quote || ended || sending || !parseAmount(chartLots)} onClick={() => void quick(s)} className={cn("flex min-w-0 flex-1 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold text-white transition active:scale-[.98] disabled:opacity-40", s === "sell" ? "order-1 bg-red-600 hover:bg-red-700" : "order-3 bg-blue-600 hover:bg-blue-700")}><span className="text-xs">{s === "sell" ? "Sell" : "Buy"}</span><span className="font-mono text-sm tabular-nums">{quote ? formatPrice(s === "sell" ? quote.quote.bid : quote.quote.ask, quote.demo.digits) : "—"}</span></button>)}
           <label className="order-2 flex w-[84px] shrink-0 flex-col items-center justify-center rounded-md border text-[11px] text-muted-foreground">Lots<input inputMode="decimal" value={chartLots} onChange={e => setLots(e.target.value)} className="w-full bg-transparent text-center font-mono text-base font-semibold text-foreground outline-none sm:text-sm" /></label>
           <button type="button" onClick={() => setTicket(true)} className="order-4 grid w-11 shrink-0 place-items-center rounded-md border hover:bg-secondary lg:hidden" aria-label="Order with stop, target or price" title="Order with stop, target or price"><SlidersHorizontal size={17} /></button>
-        </div>
+        </div>}
         <div className="relative min-h-0 flex-1"><FynxChart market={market} onMarket={m => choose(m)} dark={dark} lines={lines} onLineMove={moveLine} onLineTap={l => { const p = state.positions.find(x => x.id === l.split("|")[0]); if (p) setEditing(p.id); }} onPrice={(m, p) => desk.prices.fromChart(m, p)} /></div>
       </section>
 
@@ -230,6 +230,6 @@ function AccountPanel({ view, onRestart }: { view: DeskView; onRestart: () => vo
       <p className="text-xs text-muted-foreground">Your best day may be at most {report.consistencyLimit}% of your profit{report.bestDayShare !== null && report.profit > 0 ? `; it is ${report.bestDayShare}% now` : ""}. The daily limit restarts at 22:00 UTC.</p>
     </div>}
     <div className="flex flex-wrap gap-2"><Link to="/challenges" className="rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">See FYNX Funded challenges</Link><button type="button" className="inline-flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium hover:bg-secondary" onClick={onRestart}><RotateCcw size={15} aria-hidden="true" />Start a new demo</button></div>
-    <div className="space-y-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground"><p>Stops, targets and limits are checked while this page is open. When you come back after closing it, the prices you missed are played through first. For 24 forex pairs that only have daily history, the check happens at the first new price instead.</p><p>Prices come from {PRICE_SOURCES}. They can differ from a broker's prices. Demo results do not predict real results.</p></div>
+    <div className="space-y-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground"><p>Stops, targets and limits are checked while this page is open. When you come back after closing it, the prices you missed are played through first. 24 less common forex pairs have one official price a day and are for charts only.</p><p>Prices come from {PRICE_SOURCES}. They can differ from a broker's prices. Demo results do not predict real results.</p></div>
   </div>;
 }

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from 'next-themes';
-import { Activity, ArrowDownRight, ArrowLeft, ChevronDown, LogOut, ArrowUpRight, BarChart3, CandlestickChart, CheckCircle2, Clock, History, Info, Layers, LineChart, ListOrdered, LockKeyhole, Mail, Newspaper, PauseCircle, CalendarClock, Minus, Pencil, Plus, RefreshCw, Search, ShieldAlert, Star, User, Wallet, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowLeft, ChevronDown, LogOut, ArrowUpRight, BarChart3, CheckCircle2, Clock, History, Info, Layers, LineChart, ListOrdered, LockKeyhole, Mail, Newspaper, PauseCircle, CalendarClock, Minus, Pencil, Plus, RefreshCw, Search, ShieldAlert, Star, User, Wallet, X } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { fundedAccessCall } from '@/services/funded-access';
@@ -38,7 +38,12 @@ import type { Snapshot } from '@/engine/venue';
 import { profitUsd } from '@/engine/core';
 import { livePositionProfit } from '@/engine/live-metrics';
 import type { Deal, HistoryPage, InstrumentSpec, QuoteBook } from '@/engine/types';
-import TvWidget, { readLiveConsent, saveLiveConsent } from './TvWidget';
+import TvWidget from './TvWidget';
+import FynxChart from '@/trade-chart/FynxChart';
+import LiveGate, { PRICE_SOURCES, readChartConsent, saveChartConsent } from '@/trade-chart/LiveGate';
+import { forexMarket, marketFromId } from '@/trade-chart/markets';
+import type { Market } from '@/trade-chart/types';
+import { accountLines } from './chart-lines';
 import PositionEditor from './PositionEditor';
 import OrderEditor from './OrderEditor';
 import BulkClose from './BulkClose';
@@ -79,8 +84,6 @@ type ToolTab = 'positions' | 'orders' | 'history' | 'exposure' | 'journal' | 'al
 const toTop = () => { if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches) window.scrollTo({ top: 0 }); };
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(n);
 const GROUPS: (ForexGroup | 'Favorites' | 'All')[] = ['All', 'Favorites', 'Majors', 'Minors', 'Exotics'];
-const INTERVALS = [['1', '1m'], ['5', '5m'], ['15', '15m'], ['60', '1H'], ['240', '4H'], ['D', '1D']] as const;
-const TICKER = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
 
 export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = {}) {
   const { user, signOut } = useAuth(), uid = user?.userId;
@@ -141,15 +144,23 @@ export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = 
 
   // Terminal state
   const pair = findPair(params.get('symbol')) ?? findPair(DEFAULT_SYMBOL)!;
-  const setSymbol = (symbol: string) => setParams(prev => { const next = new URLSearchParams(prev); next.set('symbol', symbol); return next; }, { replace: true });
-  const [live, setLive] = useState(readLiveConsent);
+  const setSymbol = (symbol: string) => setParams(prev => { const next = new URLSearchParams(prev); next.set('symbol', symbol); next.delete('chart'); return next; }, { replace: true });
+  // The chart can show any market; the order panel only trades the forex pair.
+  const chartId = params.get('chart'), [picked, setPicked] = useState<Market | null>(null), [tvPair, setTvPair] = useState('');
+  const chartMarket = useMemo(() => (chartId && (picked?.id === chartId ? picked : marketFromId(chartId))) || forexMarket(pair), [chartId, picked, pair]);
+  const onPair = chartMarket.id === `FX:${pair.symbol}`;
+  const showMarket = (m: Market) => {
+    if (m.id.startsWith('FX:')) { setSymbol(m.id.slice(3)); return; }
+    setPicked(m); setParams(prev => { const next = new URLSearchParams(prev); next.set('chart', m.id); return next; }, { replace: true });
+  };
+  const chartState = engine.snapshot?.state, chartLines = useMemo(() => (onPair ? accountLines(pair.symbol, chartState?.positions, chartState?.orders) : []), [onPair, pair.symbol, chartState]);
+  const [live, setLive] = useState(readChartConsent);
   const [view, setView] = useState<MobileView>('chart');
   const [tool, setTool] = useState<ToolTab>('positions');
-  const [chartInterval, setChartInterval] = useState('15');
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
-  const enableLive = () => { saveLiveConsent(true); setLive(true); };
-  const disableLive = () => { saveLiveConsent(false); setLive(false); };
+  const enableLive = () => { saveChartConsent(true); setLive(true); };
+  const disableLive = () => { saveChartConsent(false); setLive(false); };
 
   const show = (v: MobileView) => `${view === v ? 'flex' : 'hidden'} lg:flex`;
   const rules = visible ? rulesInDollars(visible.startingBalance, visible.rules) : null;
@@ -198,8 +209,6 @@ export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = 
     {error && errorKind === 'private' && <div role="status" className="border-b border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm sm:px-5"><p className="font-medium">{error}</p><p className="mt-1 text-muted-foreground">Testers sign in with their FYNX email and password. <button type="button" className="underline" onClick={() => void signOut().catch(() => setError('Sign out could not finish. Try again.'))}>Sign out and sign in again</button> · <Link className="underline" to="/dashboard/support">Contact support</Link></p></div>}
     {error && errorKind !== 'private' && <div role="alert" className="border-b border-red-500/40 bg-red-500/5 px-3 py-2 text-sm sm:px-5">{error} <Link className="underline" to="/dashboard/support">Contact support</Link></div>}
 
-    {live && <TvWidget title="Live forex ticker" script="ticker-tape" className="hidden h-[46px] overflow-hidden border-b sm:block" config={{ symbols: TICKER.map(s => ({ proName: `OANDA:${s}`, title: s })), showSymbolLogo: false, isTransparent: true, displayMode: 'compact', colorTheme: dark ? 'dark' : 'light', locale: 'en' }} />}
-
     {/* Workspace */}
     <main className="grid flex-1 gap-px bg-border lg:grid-cols-[300px_minmax(0,1fr)_330px] xl:grid-cols-[320px_minmax(0,1fr)_340px] lg:grid-rows-[minmax(520px,1fr)_auto]">
       <section className={`${show('quotes')} min-h-0 flex-col bg-card lg:row-span-2`} aria-label="Market watch">
@@ -207,21 +216,20 @@ export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = 
       </section>
 
       <section className={`${show('chart')} min-w-0 flex-col bg-card`} aria-label="Chart">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-          <div className="min-w-0"><h1 className="text-lg font-semibold leading-tight">{pairLabel(pair)}</h1><p className="truncate text-xs text-muted-foreground">{pairName(pair)} · {pair.group}</p></div>
-          <div className="flex items-center gap-1" role="group" aria-label="Chart timeframe">
-            {INTERVALS.map(([id, label]) => <button key={id} type="button" aria-pressed={chartInterval === id} onClick={() => setChartInterval(id)} className={`rounded px-2 py-1 text-xs font-medium ${chartInterval === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`}>{label}</button>)}
-          </div>
-        </div>
-        <QuoteBar pair={pair} quote={chartQuote} quotes={engine.snapshot?.quotes} status={engine.status} onTrade={quickTrade} />
-        {live && <TvWidget key={`info-${pair.symbol}-${dark}`} title={`${pairLabel(pair)} live price`} script="symbol-info" className="hidden h-[96px] overflow-hidden border-b sm:block" config={{ symbol: pair.tvSymbol, width: '100%', locale: 'en', colorTheme: dark ? 'dark' : 'light', isTransparent: true }} />}
-        <div className="relative min-h-[58vh] flex-1 lg:min-h-[420px]">
-          {live
-            ? <TvWidget key={`chart-${pair.symbol}-${chartInterval}-${dark}`} title={`${pairLabel(pair)} chart`} script="advanced-chart" className="absolute inset-0" config={{ autosize: true, symbol: pair.tvSymbol, interval: chartInterval, timezone: 'Etc/UTC', theme: dark ? 'dark' : 'light', style: '1', locale: 'en', allow_symbol_change: false, hide_side_toolbar: false, calendar: false, support_host: 'https://www.tradingview.com' }} />
-            : <div className="absolute inset-0 grid place-items-center p-6 text-center"><div className="max-w-md"><CandlestickChart size={36} className="mx-auto text-muted-foreground" aria-hidden="true" /><p className="mt-3 text-lg font-semibold">Turn on live prices</p><p className="my-3 text-sm text-muted-foreground">Live charts and quotes for all {FOREX_PAIRS.length} forex pairs come from TradingView. TradingView receives your connection details when they load. We remember your choice on this device.</p><button className="rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground" onClick={enableLive}>Show live prices</button></div></div>}
+        {live ? <h1 className="sr-only">{onPair ? pairLabel(pair) : chartMarket.symbol}</h1>
+          : <div className="border-b px-3 py-2"><h1 className="text-lg font-semibold leading-tight">{pairLabel(pair)}</h1><p className="truncate text-xs text-muted-foreground">{pairName(pair)} · {pair.group}</p></div>}
+        {onPair || !live
+          ? <QuoteBar pair={pair} quote={chartQuote} quotes={engine.snapshot?.quotes} status={engine.status} onTrade={quickTrade} />
+          : <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-3 py-2 text-xs" data-testid="view-only-market"><span><span className="font-medium">{chartMarket.symbol} is view only.</span> <span className="text-muted-foreground">The order panel stays on {pairLabel(pair)}.</span></span><button type="button" className="font-medium underline underline-offset-2" onClick={() => setSymbol(pair.symbol)}>Back to {pairLabel(pair)}</button></div>}
+        <div className="relative min-h-[66vh] flex-1 lg:min-h-[480px]">
+          {!live ? <LiveGate onAllow={enableLive} />
+            : tvPair === pair.symbol && onPair
+              ? <div className="absolute inset-0 flex flex-col"><div className="flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 text-xs"><span className="text-muted-foreground">{pairLabel(pair)} on TradingView</span><button type="button" className="font-medium underline underline-offset-2" onClick={() => setTvPair('')}>Back to the FYNX chart</button></div>
+                <TvWidget key={`chart-${pair.symbol}-${dark}`} title={`${pairLabel(pair)} chart`} script="advanced-chart" className="min-h-0 flex-1" config={{ autosize: true, symbol: pair.tvSymbol, interval: '15', timezone: 'Etc/UTC', theme: dark ? 'dark' : 'light', style: '1', locale: 'en', allow_symbol_change: false, hide_side_toolbar: false, calendar: false, support_host: 'https://www.tradingview.com' }} /></div>
+              : <FynxChart market={chartMarket} onMarket={showMarket} dark={dark} lines={chartLines} onOtherChart={onPair ? () => setTvPair(pair.symbol) : undefined} />}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-          <span>Prices by <a className="underline" href={`https://www.tradingview.com/symbols/${pair.symbol}/`} target="_blank" rel="noopener noreferrer nofollow">TradingView</a> (OANDA feed) · display only, they don't fill orders or change your balance.</span>
+          <span title={`Prices from ${PRICE_SOURCES}`}>Chart prices come from public markets. They are for display only and don't fill orders or change your balance.</span>
           {live && <button className="underline" onClick={disableLive}>Turn off live prices</button>}
         </div>
       </section>

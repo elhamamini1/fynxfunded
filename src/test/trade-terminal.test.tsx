@@ -10,6 +10,9 @@ vi.mock("@/services/funded-access", () => ({ fundedAccessCall: mocks.call }));
 vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
 vi.mock("@/trade-access/TvWidget", () => ({ default: ({ title }: { title: string }) => <div data-testid="tv-widget">{title}</div>, readLiveConsent: () => false, saveLiveConsent: () => {} }));
 import TradeAccess from "@/trade-access/TradeAccess";
+// The chart asks public price sources: never from a test.
+HTMLCanvasElement.prototype.getContext = (() => null) as never;
+vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
 
 const account = {
   accountId: "acc-1234567890", challengeId: "ch-1", orderId: "o1", platform: "FYNX Trade", status: "active", activationStatus: "active",
@@ -107,7 +110,11 @@ describe("FYNX Trade terminal", () => {
     renderTerminal();
     expect(await screen.findByRole("button", { name: "Show live prices" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show live prices" }));
-    expect(screen.getAllByTestId("tv-widget").map(w => w.textContent)).toEqual(expect.arrayContaining(["EUR/USD chart", "EUR/USD live price", "Live forex ticker"]));
+    expect(await screen.findByTestId("fynx-chart")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "EUR/USD" })).toBeInTheDocument();
+    expect(screen.queryByTestId("tv-widget")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Turn off live prices" }));
+    expect(screen.queryByTestId("fynx-chart")).toBeNull();
   });
 
   it("works out risk on the ticket and never sends an order while trading is off", async () => {

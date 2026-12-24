@@ -97,6 +97,9 @@ Prioritized, page by page. One to three focused changes per run. Safety: no chan
 ## FYNX Trade (/trade)
 - [x] Fixed: /trade was wider than the screen on phones (page could be dragged sideways to 726 px on a 390 px phone): a hidden column label in the "All pairs" table escaped its scroll box; the box now contains it (2026-11-11)
 - [x] Own home page at /trade (own header/footer, hero, facts, platform, features, how it works, all 45 pairs, prop firm & broker partnership, FAQ); "Trade Now" on FYNX Funded goes there; terminal at /trade/access; FYNX Trade in the ecosystem menu (2026-11-07)
+- [x] Own FYNX chart (src/trade-chart, no chart library) in the terminal and on /trade/charts: forex, stocks, indices, commodities, crypto and on-chain tokens from public sources; drawing tools, indicators, replay (2026-12-24)
+- [ ] Minute prices for the other 38 forex pairs: needs a paid/licensed forex feed (owner decision)
+- [ ] Link /trade/charts from the FYNX Trade home page once the owner approves
 - [ ] Make /trade indexable by search engines (needs its own static page; vercel.json rewrites /trade to index.html, owner-controlled)
 - [x] MT5-style terminal: Market Watch with 45 forex pairs (search, groups, favourites), live TradingView chart, price and ticker after one-time consent, order panel (SELL/BUY, market/limit/stop, lots stepper, SL/TP in pips, pip value, risk/profit in dollars, share of daily loss allowance), account bar, Positions/Pending/History/Account tabs, phone bottom menu (2026-11-07)
 - [x] Trading engine (src/engine): order validation, bid/ask fills, pending orders, SL/TP, P/L in USD for all pairs, margin, daily reset, loss-limit lock, target report, idempotency; LocalVenue with QuoteFeed/AccountStore ports; Disconnected/HTTP/Local gateways; terminal wired (confirm order, positions/close, pending/cancel, history, metrics); docs/ENGINE-READINESS.md (2026-11-07)

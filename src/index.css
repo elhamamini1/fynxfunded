@@ -312,20 +312,8 @@
 }
 
 /* FYNX Trade terminal: gold brand accents (matches /trade) and a deeper trading-desk background. */
-.fynx-terminal {
-  --primary: 43 96% 56%;
-  --primary-foreground: 30 20% 6%;
-  --ring: 43 96% 56%;
-}
-.dark .fynx-terminal, .fynx-terminal.dark {
-  --background: 220 18% 4%;
-  --card: 222 16% 7%;
-  --secondary: 222 12% 13%;
-  --muted: 222 12% 14%;
-  --border: 222 12% 15%;
-  --input: 222 12% 17%;
-}
-.light .fynx-terminal { --primary: 38 92% 44%; --primary-foreground: 0 0% 100%; --ring: 38 92% 44%; }
+/* FYNX Trade uses the site's black and white; only slightly darker panels, and a little more contrast for small figures. */
+.dark .fynx-terminal, .fynx-terminal.dark { --background: 0 0% 2%; --card: 0 0% 4%; --muted-foreground: 0 0% 62%; }
 
 /* Terminal tables become cards on phones and tablets (no duplicated markup). */
 @media (max-width: 1023px) {

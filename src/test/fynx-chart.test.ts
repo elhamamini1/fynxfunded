@@ -60,7 +60,7 @@ describe("indicators", () => {
     expect(vwap([c(0, 1, 1, 1, 1, 0)])).toEqual([null]);
   });
   it("repairs saved settings", () => {
-    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#f5b942" }]);
+    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#4c8dff" }]);
     expect(cleanIndicators("x")).toBeNull();
   });
 });
@@ -90,7 +90,7 @@ describe("drawings", () => {
     const line: Drawing = { id: "a", tool: "hline", points: [{ t: 1, p: 2 }], color: "#ffffff", width: 2 };
     saveDrawings("CB:BTC-USD", [line]);
     expect(loadDrawings("CB:BTC-USD")).toEqual([line]); expect(loadDrawings("CB:ETH-USD")).toEqual([]);
-    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#f5b942", width: 6 }]);
+    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#4c8dff", width: 6 }]);
     saveDrawings("CB:BTC-USD", []); expect(localStorage.getItem("fynx-chart-drawings:CB:BTC-USD")).toBeNull();
   });
 });
@@ -99,7 +99,11 @@ describe("markets", () => {
   it("opens markets from links and refuses malformed ids", () => {
     expect(FOREX_MARKETS).toHaveLength(45);
     expect(marketFromId("FX:EURUSD")).toMatchObject({ provider: "kraken", closeOnly: false });
-    expect(marketFromId("FX:GBPJPY")).toMatchObject({ provider: "ecb", closeOnly: true, timeframes: ["1D", "1W"] });
+    expect(marketFromId("FX:GBPJPY")).toMatchObject({ provider: "cross" });
+    expect(marketFromId("FX:GBPJPY")!.timeframes).toContain("1m");
+    expect(marketFromId("FX:USDZAR")).toMatchObject({ provider: "ecb", closeOnly: true, timeframes: ["1D", "1W"] });
+    // The picker and the help text say how many pairs only have daily history.
+    expect(FOREX_MARKETS.filter(m => m.provider === "ecb")).toHaveLength(24);
     expect(marketFromId("HL:xyz:NVDA")).toMatchObject({ symbol: "NVDA", name: "Nvidia", group: "Stocks" });
     expect(marketFromId("HL:xyz:GOLD")).toMatchObject({ group: "Commodities" });
     for (const bad of ["", null, "CB:BTC/../x", "HL:a b", "DEX:solana", "DEX:sol/ana:aaaaaaaaaaaa", "FX:AAAAAA", "x"]) expect(marketFromId(bad)).toBeNull();

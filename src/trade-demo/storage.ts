@@ -1,0 +1,41 @@
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { archiveHistory } from "@/engine/core";
+import type { AccountState } from "@/engine/types";
+import { db } from "@/lib/firebase";
+import { DEMO_SIZES, validPlan, type DemoMarket, type DemoPlan } from "./specs";
+
+/**
+ * Where a demo account is kept: on this device, and in the trader's own FYNX
+ * profile (users/{uid}.fynxDemo) so it follows them to another device. The
+ * profile rules already let a user write their own document. A demo balance is
+ * worth nothing and is never read by challenges, payouts or funded accounts.
+ */
+export interface DemoSave { v: 1; plan: DemoPlan; state: AccountState; /** Contracts of traded and watched markets, by engine symbol. */ markets: Record<string, DemoMarket>; watch: string[]; updatedAt: number; /** Until when stops and limits were checked. */ checkedAt: number }
+
+const KEEP_DEALS = 200, MAX_CHARS = 600_000;
+const key = (uid: string) => `fynx-demo:${uid}`;
+
+export function parseSave(raw: unknown): DemoSave | null {
+  try {
+    const s = (typeof raw === "string" ? JSON.parse(raw) : raw) as DemoSave | null;
+    const a = s?.state;
+    if (!s || s.v !== 1 || !validPlan(s.plan) || !a || !Number.isFinite(a.balance) || !Array.isArray(a.positions) || !Array.isArray(a.orders) || !Array.isArray(a.history) || typeof s.markets !== "object" || !s.markets) return null;
+    // A trade whose contract is missing could not be valued: treat the save as damaged.
+    if ([...a.positions, ...a.orders].some(p => !s.markets[p.symbol])) return null;
+    return { ...s, watch: Array.isArray(s.watch) ? s.watch.filter(w => typeof w === "string").slice(0, 60) : [], updatedAt: Number(s.updatedAt) || 0, checkedAt: Number(s.checkedAt) || 0 };
+  } catch { return null; }
+}
+export const readDevice = (uid: string): DemoSave | null => { try { return parseSave(localStorage.getItem(key(uid))); } catch { return null; } };
+export function writeDevice(uid: string, save: DemoSave | null) { try { if (save) localStorage.setItem(key(uid), JSON.stringify(save)); else localStorage.removeItem(key(uid)); } catch { /* storage full or unavailable: the profile copy still works */ } }
+export const isDeviceKey = (uid: string, k: string | null) => k === key(uid);
+
+/** Old closed trades are dropped from the save; their results stay in the totals. */
+export const trimmed = (s: DemoSave): DemoSave => (s.state.history.length > KEEP_DEALS + 50 ? { ...s, state: archiveHistory(s.state, { keep: KEEP_DEALS, resetHourUtc: 22 }).state } : s);
+
+export interface CloudCopy { read: (uid: string) => Promise<DemoSave | null>; write: (uid: string, save: DemoSave) => Promise<void> }
+export const profileCopy: CloudCopy = {
+  async read(uid) { if (!db) return null; const d = await getDoc(doc(db, "users", uid)); return d.exists() ? parseSave(d.data()?.fynxDemo) : null; },
+  // updateDoc never creates a profile: without one the demo simply stays on this device.
+  async write(uid, save) { const text = JSON.stringify(save); if (db && text.length < MAX_CHARS) await updateDoc(doc(db, "users", uid), { fynxDemo: text }); },
+};
+export { DEMO_SIZES };

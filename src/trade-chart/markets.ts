@@ -9,13 +9,25 @@ import { TIMEFRAMES, type Market, type MarketGroup, type Timeframe } from "./typ
 
 /** Pairs that trade actively enough on Kraken's spot currency market for minute bars. */
 export const KRAKEN_FX = new Set(["EURUSD", "GBPUSD", "USDCHF", "USDCAD", "AUDUSD", "EURGBP", "EURCHF"]);
+/** Currencies with a live minute price against the dollar: Kraken pairs, and Hyperliquid's dollar/yen contract. */
+export const USD_LEGS: Record<string, { provider: "kraken" | "hyperliquid"; code: string; inverse: boolean }> = {
+  EUR: { provider: "kraken", code: "EURUSD", inverse: false }, GBP: { provider: "kraken", code: "GBPUSD", inverse: false }, AUD: { provider: "kraken", code: "AUDUSD", inverse: false },
+  CHF: { provider: "kraken", code: "USDCHF", inverse: true }, CAD: { provider: "kraken", code: "USDCAD", inverse: true }, JPY: { provider: "hyperliquid", code: "xyz:JPY", inverse: true },
+};
+/** Pairs worked out from two live dollar prices, e.g. GBP/JPY from GBP/USD and USD/JPY. */
+export const isCross = (symbol: string) => !KRAKEN_FX.has(symbol) && [symbol.slice(0, 3), symbol.slice(3)].every(c => c === "USD" || !!USD_LEGS[c]);
 const DAILY: readonly Timeframe[] = ["1D", "1W"];
 
 export function forexMarket(p: ForexPair): Market {
-  const spot = KRAKEN_FX.has(p.symbol);
+  const spot = KRAKEN_FX.has(p.symbol), cross = isCross(p.symbol);
+  if (cross) return {
+    id: `FX:${p.symbol}`, provider: "cross", code: p.symbol, symbol: pairLabel(p), name: pairName(p), group: "Forex",
+    kind: p.symbol === "USDJPY" ? "Yen contract on Hyperliquid" : `Calculated from ${[p.base, p.quote].filter(c => c !== "USD").map(c => (USD_LEGS[c].inverse ? `USD/${c}` : `${c}/USD`)).join(" and ")}`,
+    digits: p.digits, timeframes: TIMEFRAMES, words: p.symbol,
+  };
   return {
     id: `FX:${p.symbol}`, provider: spot ? "kraken" : "ecb", code: p.symbol, symbol: pairLabel(p), name: pairName(p), group: "Forex",
-    kind: spot ? "Spot price on Kraken" : p.quote === "CNH" ? "ECB daily reference rate (onshore yuan)" : "ECB daily reference rate",
+    kind: spot ? "Spot price on Kraken" : p.quote === "CNH" ? "Daily ECB rate (onshore yuan), today's price live" : "Daily ECB rate, today's price live",
     digits: p.digits, closeOnly: !spot, timeframes: spot ? TIMEFRAMES : DAILY, words: p.symbol,
   };
 }

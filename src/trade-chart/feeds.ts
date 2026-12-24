@@ -1,12 +1,14 @@
-import { bar, compact, group, tidy } from "./bars";
-import { coinbaseMarket, hyperliquidMarket, tokenMarket } from "./markets";
+import { bar, bucketStart, compact, group, tidy } from "./bars";
+import { coinbaseMarket, hyperliquidMarket, tokenMarket, USD_LEGS } from "./markets";
 import { TF_SECONDS, type Candle, type Market, type Timeframe } from "./types";
 
 /**
  * Public market data for the FYNX chart, read straight from each source by the
- * visitor's browser (no FYNX key, no FYNX server, nothing about the trader is sent):
+ * visitor's browser, nothing about the trader is sent. Two go through this site's
+ * own cached price service (api/market.js):
  *
- * - Kraken: spot currency pairs (REST history, live bars over WebSocket)
+ * - Kraken: spot currency pairs (it refuses direct calls from web pages; live bars come over WebSocket)
+ * - Coinbase exchange rates: today's price of the other currencies
  * - Hyperliquid: stocks, indices, commodities and crypto perpetual contracts
  * - Coinbase Exchange: spot crypto
  * - GeckoTerminal: tokens on decentralised exchanges
@@ -21,7 +23,7 @@ type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 export interface FeedDeps { fetcher?: Fetcher; Socket?: typeof WebSocket; now?: () => number }
 
 const HL_INFO = "https://api.hyperliquid.xyz/info", HL_WS = "wss://api.hyperliquid.xyz/ws";
-const KRAKEN = "https://api.kraken.com/0/public", KRAKEN_WS = "wss://ws.kraken.com/v2";
+const PRICES = "/api/market", KRAKEN_WS = "wss://ws.kraken.com/v2";
 const COINBASE = "https://api.exchange.coinbase.com", COINBASE_WS = "wss://ws-feed.exchange.coinbase.com";
 const GECKO = "https://api.geckoterminal.com/api/v2", ECB = "https://api.frankfurter.dev/v1";
 
@@ -66,10 +68,22 @@ export async function loadBars(m: Market, tf: Timeframe, before: number | null =
     case "kraken": {
       // Kraken keeps the newest 720 bars only.
       if (before !== null) return { bars: [], more: false };
-      const d = await json(`${KRAKEN}/OHLC?pair=${encodeURIComponent(m.code)}&interval=${sec / 60}`, deps);
+      const d = await json(`${PRICES}?src=fx-bars&pair=${encodeURIComponent(m.code)}&interval=${sec / 60}`, deps);
       if (Array.isArray(d?.error) && d.error.length) throw new FeedError("The price source did not answer. Try again.");
       const key = Object.keys(d?.result ?? {}).find(k => k !== "last"), rows = key ? d.result[key] : [];
       return { bars: tidy((Array.isArray(rows) ? rows : []).map((r: any) => bar(r?.[0], r?.[1], r?.[2], r?.[3], r?.[4], r?.[6]))), more: false };
+    }
+    case "cross": {
+      if (before !== null) return { bars: [], more: false };
+      // Weeks start on different days at the two sources: build them from days.
+      const step = tf === "1W" ? "1D" : tf;
+      const leg = async (ccy: string): Promise<Candle[] | null> => {
+        const l = USD_LEGS[ccy]; if (!l) return null; // the dollar itself
+        const page = await loadBars({ ...m, provider: l.provider, code: l.code }, step, null, deps);
+        return l.inverse ? page.bars.map(b => ({ t: b.t, o: 1 / b.o, h: 1 / b.l, l: 1 / b.h, c: 1 / b.c, v: 0 })) : page.bars;
+      };
+      const [a, b] = await Promise.all([leg(m.code.slice(0, 3)), leg(m.code.slice(3))]), bars = crossBars(a, b);
+      return { bars: tf === "1W" ? group(bars, sec) : bars, more: false };
     }
     case "coinbase": {
       const base = CB_BASE[tf], pages = before === null ? 3 : 2;
@@ -97,6 +111,21 @@ export async function loadBars(m: Market, tf: Timeframe, before: number | null =
       return { bars: wholeGroups(all, day, sec, before), more: all.length > 1 };
     }
   }
+}
+
+/**
+ * One currency priced in another from their dollar prices (null = the dollar itself). Open and close are exact;
+ * the two highs rarely happen at the same moment, so each wick pairs one side's extreme with the other's average.
+ */
+export function crossBars(base: readonly Candle[] | null, quote: readonly Candle[] | null): Candle[] {
+  if (!base) return tidy((quote ?? []).map(q => bar(q.t, 1 / q.o, 1 / q.l, 1 / q.h, 1 / q.c)));
+  if (!quote) return tidy(base.map(b => ({ ...b, v: 0 })));
+  const other = new Map(quote.map(q => [q.t, q]));
+  return tidy(base.map(b => {
+    const q = other.get(b.t); if (!q) return null;
+    const o = b.o / q.o, c = b.c / q.c, mb = (b.o + b.c) / 2, mq = (q.o + q.c) / 2;
+    return bar(b.t, o, Math.max(o, c, b.h / mq, mb / q.l), Math.min(o, c, b.l / mq, mb / q.h), c);
+  }));
 }
 
 /** Combines base bars; the oldest combined bar is dropped when the page may start in the middle of it. */
@@ -129,8 +158,19 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
     catch { return false; } finally { busy = false; }
   };
 
-  if (m.provider === "ecb") { h.onState("daily"); return () => { stopped = true; }; }
-  if (m.provider === "gecko" || !Socket) {
+  if (m.provider === "ecb") {
+    // History is one rate a day; the newest point follows today's live rate.
+    h.onState("daily");
+    const read = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const p = await loadRates(deps).then(r => rateOf(m.code, r)).catch(() => null);
+      if (stopped || !p) return;
+      const b = bar(bucketStart(now() / 1000, sec), p, p, p, p); if (b) { h.onBars([b]); h.onState("polling"); }
+    };
+    void read(); const t = setInterval(() => void read(), 20_000);
+    return () => { stopped = true; clearInterval(t); };
+  }
+  if (m.provider === "gecko" || m.provider === "cross" || !Socket) {
     h.onState("polling");
     const t = setInterval(() => { if (typeof document === "undefined" || document.visibilityState === "visible") void refill(); }, m.provider === "gecko" ? 20_000 : 10_000);
     return () => { stopped = true; clearInterval(t); };
@@ -195,6 +235,37 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", back);
     const s = ws; ws = null; try { s?.close(); } catch { /* already closed */ }
   };
+}
+
+/* ---- prices right now ---- */
+
+export interface Rates { time: number; /** Kraken bid and offer. */ pairs: Record<string, [number, number]>; /** Dollars for one unit of a currency or coin. */ usd: Record<string, number> }
+export async function loadRates(deps: FeedDeps = {}): Promise<Rates> {
+  const d = await json(`${PRICES}?src=fx`, deps);
+  if (!d || typeof d.usd !== "object" || typeof d.pairs !== "object" || !Number.isFinite(d.time)) throw new FeedError("The price source did not answer. Try again.");
+  return d;
+}
+/** A pair's price from the dollar rates; the offshore yuan uses the onshore rate, like its history. */
+export function rateOf(symbol: string, r: Rates): number | null {
+  const usd = (c: string) => (c === "USD" ? 1 : r.usd[c === "CNH" ? "CNY" : c]), a = usd(symbol.slice(0, 3)), b = usd(symbol.slice(3));
+  return a > 0 && b > 0 ? a / b : null;
+}
+/** Middle prices of every Hyperliquid contract, by its own name. */
+export async function loadMids(deps: FeedDeps = {}): Promise<Record<string, number>> {
+  const parts = await Promise.allSettled([hl({ type: "allMids", dex: "xyz" }, deps), hl({ type: "allMids" }, deps)]), out: Record<string, number> = {};
+  for (const p of parts) if (p.status === "fulfilled" && p.value && typeof p.value === "object") for (const [k, v] of Object.entries(p.value)) { const n = Number(v); if (n > 0) out[k] = n; }
+  if (!Object.keys(out).length) throw new FeedError("The price source did not answer. Try again.");
+  return out;
+}
+/** Dollar prices of on-chain pools, by market id. */
+export async function loadPools(list: readonly Market[], deps: FeedDeps = {}): Promise<Record<string, number>> {
+  const nets = new Map<string, string[]>(), out: Record<string, number> = {};
+  for (const m of list) { const cut = m.code.indexOf(":"), n = m.code.slice(0, cut); nets.set(n, [...(nets.get(n) ?? []), m.code.slice(cut + 1)]); }
+  await Promise.allSettled([...nets].map(async ([net, pools]) => {
+    const d = await json(`${GECKO}/networks/${encodeURIComponent(net)}/pools/multi/${pools.slice(0, 30).map(encodeURIComponent).join(",")}`, deps);
+    for (const p of Array.isArray(d?.data) ? d.data : []) { const n = Number(p?.attributes?.base_token_price_usd); if (n > 0) out[`DEX:${net}:${p.attributes.address}`] = n; }
+  }));
+  return out;
 }
 
 /* ---- live market lists ---- */

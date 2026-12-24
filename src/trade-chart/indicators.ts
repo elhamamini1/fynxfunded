@@ -158,8 +158,8 @@ export interface IndicatorSpec {
 }
 
 export const INDICATORS: readonly IndicatorSpec[] = [
-  { kind: "ema", label: "EMA", about: "Moving average that reacts faster", pane: "price", params: [{ label: "Length", value: 21, min: 1, max: 500 }], color: "#f5b942" },
-  { kind: "sma", label: "SMA", about: "Simple moving average", pane: "price", params: [{ label: "Length", value: 50, min: 1, max: 500 }], color: "#4c8dff" },
+  { kind: "ema", label: "EMA", about: "Moving average that reacts faster", pane: "price", params: [{ label: "Length", value: 21, min: 1, max: 500 }], color: "#4c8dff" },
+  { kind: "sma", label: "SMA", about: "Simple moving average", pane: "price", params: [{ label: "Length", value: 50, min: 1, max: 500 }], color: "#f5b942" },
   { kind: "bb", label: "Bollinger Bands", about: "Average with volatility bands", pane: "price", params: [{ label: "Length", value: 20, min: 2, max: 200 }, { label: "Width", value: 2, min: 0.5, max: 5, step: 0.5 }], color: "#7c9cff" },
   { kind: "vwap", label: "VWAP", about: "Average price by volume, per UTC day", pane: "price", params: [], color: "#e06cc4" },
   { kind: "supertrend", label: "Supertrend", about: "Trend line that flips sides", pane: "price", params: [{ label: "ATR length", value: 10, min: 2, max: 100 }, { label: "Factor", value: 3, min: 0.5, max: 10, step: 0.5 }], color: "#2fc08b" },

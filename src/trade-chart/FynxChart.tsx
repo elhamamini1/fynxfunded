@@ -36,6 +36,11 @@ export interface FynxChartProps {
   lines?: PriceLine[];
   /** Offered when the source has daily prices only. */
   onOtherChart?: () => void;
+  /** The trader dragged a stop, target or order line; resolve false to put it back. */
+  onLineMove?: (id: string, price: number) => Promise<boolean>;
+  onLineTap?: (id: string) => void;
+  /** The newest price while the chart is live. */
+  onPrice?: (marketId: string, price: number) => void;
   /** Extra controls at the end of the toolbar. */
   extra?: ReactNode;
 }
@@ -44,8 +49,9 @@ export interface FynxChartProps {
  * The FYNX chart: our own engine, drawing tools, indicators, replay and market
  * search. Prices come from public sources and are for display only.
  */
-export default function FynxChart({ market, onMarket, dark, lines, onOtherChart, extra }: FynxChartProps) {
+export default function FynxChart({ market, onMarket, dark, lines, onOtherChart, onLineMove, onLineTap, onPrice, extra }: FynxChartProps) {
   const host = useRef<HTMLDivElement>(null), engine = useRef<ChartEngine | null>(null), root = useRef<HTMLElement>(null);
+  useEffect(() => { if (engine.current) engine.current.covered = (root.current?.querySelector<HTMLElement>("[data-testid=chart-legend]")?.offsetHeight ?? 0) + 8; });
   const [prefs, setPrefs] = useState<ChartPrefs>(readPrefs);
   const change = useCallback((next: Partial<ChartPrefs>) => setPrefs(p => { const v = { ...p, ...next }; savePrefs(v); return v; }), []);
   const tf = usableTimeframe(prefs.timeframe, market.timeframes);
@@ -58,12 +64,15 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
   const [replay, setReplay] = useState<{ on: boolean; playing: boolean; speed: number }>({ on: false, playing: false, speed: 2 }), [message, setMessage] = useState("");
   const hover = useRef<((h: HoverInfo | null) => void) | null>(null), older = useRef<() => void>(() => {}), marketId = useRef(market.id), span = useRef<number | null>(null);
   marketId.current = market.id;
+  const outside = useRef({ onLineMove, onLineTap, onPrice }); outside.current = { onLineMove, onLineTap, onPrice };
 
   useEffect(() => {
     if (!host.current) return;
     const e = new ChartEngine(host.current, {
       onHover: h => hover.current?.(h), onSelect: setSelected, onAuto: setAuto, onAway: setAway, onToolDone: () => setTool(null),
       onDrawings: list => saveDrawings(marketId.current, list), onNeedOlder: () => older.current(), onTextNeeded: d => setNote({ id: d.id, text: d.text ?? "" }),
+      onLineTap: id => outside.current.onLineTap?.(id),
+      onLineMove: (id, price) => { const move = outside.current.onLineMove; if (!move) e.releaseLine(); else void move(id, price).then(ok => { if (!ok) e.releaseLine(); }); },
     });
     engine.current = e;
     return () => { e.destroy(); engine.current = null; };
@@ -109,7 +118,9 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
         loadingOlder = true;
         loadBars(market, tf, first).then(p => { if (!active) return; more = p.more && p.bars.length > 0; count += p.bars.length; e.prepend(p.bars); }).catch(() => { if (active) setTimeout(() => active && e.olderFailed(), 5000); }).finally(() => { loadingOlder = false; });
       };
-      stop = subscribe(market, tf, { onBars: b => active && e.push(b), onTrade: t => active && e.trade(t), onState: s => active && setFeed(s) });
+      let told = 0;
+      const tell = () => { const now = Date.now(); if (now - told < 700 || e.replaying) return; told = now; const last = e.newest; if (last) outside.current.onPrice?.(market.id, last.c); };
+      stop = subscribe(market, tf, { onBars: b => { if (active) { e.push(b); tell(); } }, onTrade: t => { if (active) { e.trade(t); tell(); } }, onState: s => active && setFeed(s) });
     }).catch(err => { if (active) { setStatus("error"); setProblem(err instanceof FeedError ? err.message : "Prices could not load. Try again."); } });
     return () => { active = false; stop?.(); };
     // The market object is rebuilt with fresh prices; its id decides whether this is a new market.
@@ -220,7 +231,7 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
       </div>
     </div>
 
-    {market.closeOnly && status === "ready" && <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t bg-secondary/40 px-3 py-2 text-xs"><span>Free sources only have one price a day for {market.symbol}.</span>{onOtherChart && <button type="button" className="font-medium underline underline-offset-2" onClick={onOtherChart}>Open the TradingView chart for minute prices (TradingView gets your connection details)</button>}</div>}
+    {market.closeOnly && status === "ready" && <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t bg-secondary/40 px-3 py-2 text-xs"><span>The history of {market.symbol} has one price a day; the last price is live.</span>{onOtherChart && <button type="button" className="font-medium underline underline-offset-2" onClick={onOtherChart}>Open the TradingView chart for minute prices (TradingView gets your connection details)</button>}</div>}
     <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-t px-1.5 py-0.5 text-[11px] [scrollbar-width:none]">
       <div className="flex shrink-0" role="group" aria-label="Show a period">{RANGES.map(r => <button key={r.label} type="button" className={cn(`${button} h-8 px-2`)} onClick={() => range(r)}>{r.label}</button>)}</div>
       <span className="ml-auto shrink-0 whitespace-nowrap pl-3 pr-1.5 text-muted-foreground">{market.kind}</span>

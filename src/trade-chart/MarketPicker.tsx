@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatPrice, priceDigits } from "./bars";
-import { FeedError, loadCoinbase, loadHyperliquid, searchTokens } from "./feeds";
+import { FeedError, loadCoinbase, loadHyperliquid, loadRates, rateOf, searchTokens } from "./feeds";
 import { FOREX_MARKETS, marketFromId, searchMarkets, STARTER_MARKETS } from "./markets";
 import { MARKET_GROUPS, type Market, type MarketGroup } from "./types";
 
@@ -10,9 +10,10 @@ import { MARKET_GROUPS, type Market, type MarketGroup } from "./types";
 let cache: { at: number; list: Market[] } | null = null;
 async function liveMarkets(): Promise<Market[]> {
   if (cache && Date.now() - cache.at < 60_000) return cache.list;
-  const [contracts, coins] = await Promise.all([loadHyperliquid().catch(() => []), loadCoinbase().catch(() => [])]);
-  const list = [...contracts, ...coins];
-  if (list.length) cache = { at: Date.now(), list };
+  const [contracts, coins, rates] = await Promise.all([loadHyperliquid().catch(() => []), loadCoinbase().catch(() => []), loadRates().catch(() => null)]);
+  const pairs = FOREX_MARKETS.map(m => { const p = rates?.pairs[m.code], price = p ? (p[0] + p[1]) / 2 : rates ? rateOf(m.code, rates) : null; return price ? { ...m, price } : m; });
+  const list = [...contracts, ...coins.map(m => { const price = rates?.usd[m.code.split("-")[0]]; return price ? { ...m, price } : m; }), ...(rates ? pairs : [])];
+  if (contracts.length || coins.length) cache = { at: Date.now(), list };
   return list;
 }
 
@@ -46,7 +47,7 @@ export default function MarketPicker({ open, onOpenChange, onPick, recent, curre
 
   const all = useMemo(() => {
     const seen = new Set<string>(), out: Market[] = [];
-    for (const m of [...FOREX_MARKETS, ...live, ...(live.length ? [] : STARTER_MARKETS)]) if (!seen.has(m.id)) { seen.add(m.id); out.push(m); }
+    for (const m of [...live.filter(l => l.id.startsWith("FX:")), ...FOREX_MARKETS, ...live, ...(live.length ? [] : STARTER_MARKETS)]) if (!seen.has(m.id)) { seen.add(m.id); out.push(m); }
     return out;
   }, [live]);
   const rows = useMemo(() => {

@@ -14,7 +14,7 @@ export const defaultIndicators = (): IndicatorConfig[] => [
   { id: "volume", kind: "volume", params: [], color: indicatorSpec("volume").color },
   { id: "ema-21", kind: "ema", params: [21], color: indicatorSpec("ema").color },
 ];
-export const defaultPrefs = (): ChartPrefs => ({ type: "candles", timeframe: "15m", indicators: defaultIndicators(), zone: "local", log: false, magnet: false, stay: false, recent: [], color: "#f5b942", width: 2 });
+export const defaultPrefs = (): ChartPrefs => ({ type: "candles", timeframe: "15m", indicators: defaultIndicators(), zone: "local", log: false, magnet: false, stay: false, recent: [], color: "#4c8dff", width: 2 });
 
 export function readPrefs(): ChartPrefs {
   const d = defaultPrefs();

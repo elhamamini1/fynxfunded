@@ -24,7 +24,7 @@ describe('authenticated customer and private Funded access', () => {
     render(tree(false, '/account'));
     expect(screen.getByRole('heading', { name: 'Welcome, customer' })).toBeVisible();
     expect(screen.getByText('customer@example.invalid')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Purchases and trading are paused' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Purchases and funded trading are paused' })).toBeVisible();
     expect(mock.access).not.toHaveBeenCalled();
   });
   it.each([null, user('unverified', false)])('sends missing or unverified identities to login with a return path', (identity) => {

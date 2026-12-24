@@ -2,18 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * Official hosted TradingView display widget. Display only: never read its
- * prices into an execution engine. Loaded only after the viewer agrees, because
- * TradingView receives their connection details.
+ * prices into an execution engine. Loaded only when the viewer asks for it (pairs
+ * without free minute prices), because TradingView receives their connection details.
  */
-export const LIVE_PRICES_KEY = "fynx-trade-live-prices";
-
-export function readLiveConsent(): boolean {
-  try { return localStorage.getItem(LIVE_PRICES_KEY) === "yes"; } catch { return false; }
-}
-export function saveLiveConsent(value: boolean) {
-  try { if (value) localStorage.setItem(LIVE_PRICES_KEY, "yes"); else localStorage.removeItem(LIVE_PRICES_KEY); } catch { /* storage unavailable */ }
-}
-
 export default function TvWidget({ script, config, className, title }: { script: string; config: Record<string, unknown>; className?: string; title: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);

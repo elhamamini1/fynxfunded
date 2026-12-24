@@ -31,7 +31,7 @@ const faqs = [
   { q: "Do I need to download anything?", a: "No. FYNX Trade runs in your web browser on computer, tablet and phone." },
   { q: "How do I sign in?", a: "With the same FYNX login (email and password, Google or Apple) you used to buy your account. Your account email links straight to it." },
   { q: "Is the money real?", a: "FYNX Funded evaluation and funded-stage accounts are simulated. Balances are virtual. Payout eligibility depends on your accepted agreement." },
-  { q: "Where do the prices come from?", a: "Charts in the terminal come from TradingView for display. When trading opens, orders are filled by the FYNX engine at the bid/ask of FYNX's licensed price feed." },
+  { q: "Where do the prices come from?", a: "The FYNX chart shows prices from public markets (Kraken, Hyperliquid, Coinbase, GeckoTerminal and the European Central Bank) for display. When trading opens, orders are filled by the FYNX engine at the bid/ask of FYNX's licensed price feed." },
   { q: "Can my prop firm or brokerage use FYNX Trade?", a: "We're opening FYNX Trade to partner prop firms and brokers. Email us and tell us about your business." },
 ];
 
@@ -116,7 +116,7 @@ export default function TradeWelcome() {
             <Bento className="lg:col-span-2" icon={Gauge} title="Risk in dollars" text="Pip value, risk at your stop and profit at your target, before you trade. It also shows how much of today's loss allowance one stop would use.">
               <div className="mt-6 space-y-2 font-mono text-xs" aria-hidden="true"><Row k="0.10 lots · EUR/USD" v="$1.00 / pip" /><Row k="Stop 20 pips" v="$20.00 risk" /><Row k="Target 40 pips" v="2 : 1" /></div>
             </Bento>
-            <Bento className="lg:col-span-2" icon={LineChart} title="Professional charts" text="TradingView charts with indicators and drawing tools, from one minute to one day." />
+            <Bento className="lg:col-span-2" icon={LineChart} title="Professional charts" text="Our own FYNX chart: forex, stocks, indices, commodities and crypto, with 14 drawing tools, 11 indicators and bar replay." />
             <Bento className="lg:col-span-2" icon={Layers} title={`Market Watch, ${FOREX_PAIRS.length} pairs`} text="Search by symbol or currency name, filter majors, minors and exotics, and star the pairs you watch." />
             <Bento className="lg:col-span-2" icon={Smartphone} title="Built for the phone too" text="Quotes, Chart, Trade, History and Account tabs at the bottom, like a native trading app. Nothing to install." />
           </div>
@@ -202,7 +202,7 @@ export default function TradeWelcome() {
         ].map(([head, links]) => <div key={head as string}><p className="text-xs font-semibold uppercase tracking-[.16em] text-white/80">{head as string}</p><ul className="mt-4 space-y-2.5 text-sm text-white/50">{(links as string[][]).map(([l, to]) => <li key={l}>{/^(#|https?:|mailto:)/.test(to) ? <a href={to} className="hover:text-white">{l}</a> : <Link to={to} className="hover:text-white">{l}</Link>}</li>)}</ul></div>)}
       </div>
       <div className="mx-auto max-w-7xl border-t border-white/[.06] px-4 py-6 text-xs leading-relaxed text-white/55 sm:px-6">
-        <p>Trading foreign exchange carries a high level of risk and may not be suitable for everyone. FYNX Funded evaluation and funded-stage accounts are simulated and balances are virtual. Charts are supplied by TradingView for display only. Trading on FYNX Trade is not yet open.</p>
+        <p>Trading foreign exchange carries a high level of risk and may not be suitable for everyone. FYNX Funded evaluation and funded-stage accounts are simulated and balances are virtual. Chart prices come from public markets for display only. Trading on FYNX Trade is not yet open.</p>
         <p className="mt-3">© {new Date().getFullYear()} FYNX. All rights reserved.</p>
       </div>
     </footer>

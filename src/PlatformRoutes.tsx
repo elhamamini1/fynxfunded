@@ -44,6 +44,7 @@ const Verification = lazy(() => import("./pages/Verification"));
 const CertificateVerification = lazy(() => import("./pages/CertificateVerification"));
 
 const TradeAccess = lazy(() => import("./trade-access/TradeAccess"));
+const TradeCharts = lazy(() => import("./pages/TradeCharts"));
 const TradeWelcome = lazy(() => import("./pages/TradeWelcome"));
 
 const TradeDev = import.meta.env.DEV && import.meta.env.VITE_FYNX_TRADE_DEV === "true" ? lazy(() => import("./trade-dev/TradeTerminal")) : null;
@@ -58,6 +59,7 @@ export default function PlatformRoutes() {
     <Route path="/verification" element={<ProtectedRoute><Verification /></ProtectedRoute>} /><Route path="/certificates/verify" element={<CertificateVerification />} /><Route path="/certificates/verify/:certificateId" element={<CertificateVerification />} /><Route path="/admin" element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>} />
     <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}><Route index element={<DashboardOverview />} /><Route path="accounts" element={<MyAccounts />} /><Route path="accounts/:challengeId" element={<AccountWorkspace />} /><Route path="objectives" element={<Objectives />} /><Route path="trades" element={<Trades />} /><Route path="analytics" element={<Analytics />} /><Route path="billing" element={<Billing />} /><Route path="payouts" element={<DashboardPayouts />} /><Route path="certificates" element={<Certificates />} /><Route path="learning" element={<Learning />} /><Route path="resources" element={<Resources />} /><Route path="settings" element={<DashboardSettings />} /><Route path="support" element={<Support />} /></Route>
     <Route path="/trade" element={TradeDev ? <ProtectedRoute><TradeDev /></ProtectedRoute> : <TradeWelcome />} />
+    <Route path="/trade/charts" element={<TradeCharts />} />
     <Route path="/trade/access" element={<ProtectedRoute><TradeAccess /></ProtectedRoute>} />
     <Route path="*" element={<NotFound />} />
   </Routes></AuthProvider>;

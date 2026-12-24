@@ -21,6 +21,7 @@ export { sendBrokerCredentialsEmail } from "./credentialDelivery";
 export { submitLearningQuiz } from "./learningCertificates";
 
 export { fundedMfa } from "./fundedMfa";
+export { fundedPrivateAccess } from "./fundedPrivateAccess";
 export { fundedCustomerAction } from "./nativeCustomer";
 export { fundedMobileCheckout } from "./nativeCheckout";
 export { fundedMobileIdentity } from "./kyc";

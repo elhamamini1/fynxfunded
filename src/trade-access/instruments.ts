@@ -6,7 +6,7 @@ import { CROSS_QUOTES } from "@/lib/positionSize";
  * Forex symbols shown in the FYNX Trade terminal. Standard contract conventions
  * only (1.00 lot = 100,000 units of the first currency, pip = 0.0001, or 0.01
  * for yen and forint quotes). No prices are stored here: live prices come from
- * the display-only TradingView widgets, and orders are priced by the server.
+ * the display-only FYNX chart (src/trade-chart), and orders are priced by the server.
  */
 
 export type ForexGroup = "Majors" | "Minors" | "Exotics";
@@ -20,7 +20,7 @@ export interface ForexPair {
   pipSize: number;
   /** Decimals a broker usually quotes (one more than the pip). */
   digits: number;
-  /** TradingView symbol used by the display widgets. */
+  /** TradingView symbol for the optional second chart. */
   tvSymbol: string;
 }
 

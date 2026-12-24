@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 09:30 UTC — FYNX Trade has its own chart, for many more markets; owner login explained and prepared
+
+- FYNX Trade now uses our own FYNX chart instead of the TradingView widget. See it at https://www.fynxfunded.com/trade/access, or without an account at the new page https://www.fynxfunded.com/trade/charts (view only, not linked from the site yet and hidden from search engines).
+- Markets: forex, US stocks, indices, gold, silver, oil and gas, crypto, and tokens on decentralised exchanges by name or contract address. Prices are free public ones from Kraken, Hyperliquid, Coinbase, GeckoTerminal and the European Central Bank, and each market says where its price comes from. Stocks, indices and commodities are Hyperliquid contracts that follow the real market; they are not the official exchange price.
+- Tools: 14 drawing tools (trend line, ray, channel, Fibonacci, long/short position with reward and risk, measure, brush, text and more) with undo, magnet and lock; drawings are saved for each market on the device. 11 indicators, 6 chart types, 8 timeframes, bar replay, log scale, fullscreen and "save a picture". Works with touch: swipe, pinch, and press and hold for exact values.
+- The trader's own open trades, stops, targets and waiting orders are drawn on the chart when the trading server is connected.
+- Limit: 7 forex pairs have free minute prices (EUR/USD, GBP/USD, USD/CHF, USD/CAD, AUD/USD, EUR/GBP, EUR/CHF). The other 38 show one official rate a day, with a button to open the TradingView chart for minute prices. A paid forex price feed would remove this limit.
+- Chart prices are for display only and never reach the trading engine.
+- Owner login: the "Purchases and trading are paused" page now tells the two owner accounts why the dashboard did not open (for example, signing in with Google instead of email and password). The server's access check is now part of this code and accepts both owner emails; `scripts/grant-funded-owner.cjs --check` says what is still missing. Not active until the steps in docs/OWNER-LOGIN.md are run by the Firebase owner.
+
 ## 2026-12-17 18:25 UTC — [autopilot] Trades: choose which account's journal to see; close all opposite trades from the trade editor
 
 - The Trades page now has an "Account" menu at the top, like Analytics. Traders with more than one account can pick whose closed trades, totals and filters they see (funded and in-evaluation accounts first, ended ones last). Before, Trades always showed only the first live account.

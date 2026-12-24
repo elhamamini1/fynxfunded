@@ -212,3 +212,30 @@ describe("customer MFA remains fail closed", () => {
     expect(fake.records.has(`funded_mfa_sessions/${proofId}`)).toBe(false);
   });
 });
+
+describe("fundedPrivateAccess answers the website's access check", () => {
+  const second = "ha6876122@gmail.com";
+  const check = async (req: any) => (await import("../src/fundedPrivateAccess")).fundedPrivateAccess(req as never) as any;
+  const elham = (changes: Record<string, unknown> = {}, token: Record<string, unknown> = {}) => {
+    fake.users.set("elham", { ...fake.users.get("owner"), uid: "elham", email: second, ...changes });
+    return request("elham", "status", { email: second, fundedOwner: true, ...token });
+  };
+
+  it("lets both owner accounts in once the operator pinned them", async () => {
+    fake.records.set("funded_private_access/current", { enabled: true, ownerUID: "owner", ownerUIDs: ["elham"] });
+    for (const req of [request("owner"), elham()]) {
+      const result = await check(req);
+      expect(result).toMatchObject({ authorized: true, ownerUID: req.auth.uid });
+      expect(result.expiresAt).toBeGreaterThan(Date.now());
+      expect(result.expiresAt).toBeLessThanOrEqual(Date.now() + 300_000);
+    }
+  });
+  it("keeps everyone else out", async () => {
+    await expect(check(request("customer"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(check(elham())).rejects.toMatchObject({ code: "permission-denied" }); // not pinned yet
+    fake.records.set("funded_private_access/current", { enabled: true, ownerUID: "owner", ownerUIDs: ["elham"] });
+    await expect(check(elham({ customClaims: {} }))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(check(elham({}, { firebase: { sign_in_provider: "google.com" } }))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(check({ data: {} })).rejects.toMatchObject({ code: "unauthenticated" });
+  });
+});

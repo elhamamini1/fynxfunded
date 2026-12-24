@@ -1,43 +1,47 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/components/ThemeToggle", () => ({ default: () => null }));
 import TradeWelcome from "@/pages/TradeWelcome";
 import EcosystemSwitch from "@/components/EcosystemSwitch";
 
-afterEach(cleanup);
+beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false }))));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const show = () => render(<MemoryRouter initialEntries={["/trade"]}><TradeWelcome /></MemoryRouter>);
 
 describe("FYNX Trade welcome page", () => {
-  it("sends every Trade now button to the terminal", () => {
+  it("sends every demo button to the demo terminal", () => {
     show();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Trade the world’s currencies with precision.");
-    const buttons = [...screen.getAllByRole("link", { name: /Trade now/ }), ...screen.getAllByRole("link", { name: /Launch the terminal/ })];
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Every market. One terminal.");
+    const buttons = screen.getAllByRole("link", { name: /^(Start free demo|Free demo|Open a demo account|Demo account)$/ }).filter(b => b.getAttribute("href") !== "#demo");
     expect(buttons.length).toBeGreaterThanOrEqual(4);
-    buttons.forEach(b => expect(b).toHaveAttribute("href", "/trade/access"));
-    expect(screen.getAllByRole("link", { name: "Log in" })[0]).toHaveAttribute("href", "/login?next=%2Ftrade%2Faccess");
+    buttons.forEach(b => expect(b).toHaveAttribute("href", "/trade/demo"));
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login?next=%2Ftrade%2Fdemo");
+    expect(screen.getByRole("link", { name: "Funded terminal" })).toHaveAttribute("href", "/trade/access");
   });
 
-  it("lists the pairs in a filterable table that opens each one in the terminal", () => {
+  it("shows real prices on the board and none when the source fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ time: 1_800_000_000_000, markets: [{ id: "HL:xyz:GOLD", price: 4123.5, change: -1.25, line: [4170, 4150, 4123.5] }, { id: "HL:BTC", price: 90000, change: null, line: [1, 2] }, { id: "HL:other", price: 1, change: 1, line: [1, 2] }] }) })));
     show();
-    const table = screen.getByTestId("markets-table");
-    // The scroll box must contain the hidden header label, or it widens the whole page on phones.
-    expect(table.parentElement?.className).toMatch(/\brelative\b.*\boverflow-x-auto\b/);
-    expect(within(table).getAllByRole("row")).toHaveLength(13);
-    fireEvent.click(screen.getByRole("button", { name: "Show all 45 pairs" }));
-    expect(within(table).getAllByRole("row")).toHaveLength(46);
-    fireEvent.click(screen.getByRole("button", { name: /^Exotics/ }));
-    expect(within(table).getAllByRole("row")).toHaveLength(18);
-    fireEvent.change(screen.getByLabelText("Filter pairs"), { target: { value: "rand" } });
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
-    expect(within(table).getByRole("link", { name: "Open USD/ZAR in the terminal" })).toHaveAttribute("href", "/trade/access?symbol=USDZAR");
-    expect(within(table).getByText("Moves with ZAR/USD")).toBeInTheDocument();
+    const board = screen.getByTestId("market-board");
+    expect(await within(board).findByText("4,123.50")).toBeInTheDocument();
+    expect(within(board).getByRole("link", { name: /Gold/ })).toHaveAttribute("href", "/trade/charts?m=HL%3Axyz%3AGOLD");
+    expect(within(board).getByRole("link", { name: /Gold/ })).toHaveTextContent("down 1.25%");
+    expect(within(board).queryByText("90,000.00")).toBeNull();
+    expect(within(board).getAllByRole("link")).toHaveLength(8);
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+    show();
+    await Promise.resolve();
+    expect(within(screen.getByTestId("market-board")).getAllByText("Open chart")).toHaveLength(8);
   });
 
-  it("searches pairs from the hero", () => {
+  it("lists every kind of market and finds one by name", () => {
     show();
-    fireEvent.change(screen.getByLabelText("Find a forex pair"), { target: { value: "gbp/jpy" } });
-    expect(within(screen.getByRole("search")).getByRole("link", { name: /GBP\/JPY/ })).toHaveAttribute("href", "/trade/access?symbol=GBPJPY");
+    const groups = screen.getByTestId("market-groups");
+    expect(within(groups).getAllByRole("heading").map(h => h.textContent)).toEqual(["Forex", "Stocks", "Indices", "Commodities", "Crypto", "Tokens"]);
+    fireEvent.change(screen.getByLabelText("Find a market"), { target: { value: "gbp/jpy" } });
+    expect(within(screen.getByRole("search")).getByRole("link", { name: /GBP\/JPY/ })).toHaveAttribute("href", "/trade/charts?m=FX%3AGBPJPY");
   });
 
   it("shows live session status for the four centres", () => {
@@ -46,13 +50,13 @@ describe("FYNX Trade welcome page", () => {
     for (const city of ["Sydney", "Tokyo", "London", "New York"]) expect(strip).toHaveTextContent(city);
   });
 
-  it("is honest that trading is not open yet", () => {
+  it("is honest about what is open and what is not", () => {
     show();
-    expect(screen.getByText(/Trading opens soon/)).toBeInTheDocument();
-    expect(screen.getByText(/Until then no order is sent/)).toBeInTheDocument();
+    expect(screen.getByText("Demo trading is open. Trading on funded accounts opens soon.")).toBeInTheDocument();
+    expect(screen.getByText(/Trading on FYNX Funded accounts is not open yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Do I need to download anything?" }));
     expect(screen.getByText(/runs in your web browser/)).toBeInTheDocument();
-    expect(screen.queryByText(/Until then no order is sent/)).toBeNull();
+    expect(screen.queryByText(/Trading on FYNX Funded accounts is not open yet/)).toBeNull();
     expect(screen.getByRole("link", { name: /partnership/ })).toHaveAttribute("href", expect.stringContaining("mailto:support@fynxfunded.com"));
   });
 });

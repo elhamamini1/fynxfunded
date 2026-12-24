@@ -8,7 +8,7 @@ const KEY = "fynx-chart-live-prices";
 export function readChartConsent(): boolean { try { return localStorage.getItem(KEY) === "yes"; } catch { return false; } }
 export function saveChartConsent(on: boolean) { try { if (on) localStorage.setItem(KEY, "yes"); else localStorage.removeItem(KEY); } catch { /* storage unavailable */ } }
 
-export const PRICE_SOURCES = "Kraken, Hyperliquid, Coinbase, GeckoTerminal and the European Central Bank (through Frankfurter)";
+export const PRICE_SOURCES = "Kraken, Hyperliquid, GeckoTerminal and the European Central Bank (through Frankfurter)";
 
 export default function LiveGate({ onAllow }: { onAllow: () => void }) {
   return <div className="absolute inset-0 grid place-items-center p-6 text-center"><div className="max-w-md">

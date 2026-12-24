@@ -26,6 +26,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { auth as firebaseAuth, db as firebaseDb, isFirebaseConfigured } from "@/lib/firebase";
+import { authDestinationFromSearch, loginPath } from "@/lib/auth-destination";
 import { recordLoginSession } from "@/services/session-tracker";
 import { mfaCall, mfaStatus, verifySignInTwoFactor } from "@/services/security";
 import type { User } from "./types";
@@ -168,6 +169,18 @@ export function shouldUseRedirectFallback(error: unknown): boolean {
   return isSafari && code === "auth/internal-error";
 }
 
+/** The link in the email brings people back to where they were going, such as their demo account. */
+async function sendVerification(user: import("firebase/auth").User) {
+  const next = authDestinationFromSearch(window.location.search);
+  if (!next) return firebaseSendEmailVerification(user);
+  try { await firebaseSendEmailVerification(user, { url: window.location.origin + loginPath(next) }); }
+  catch (error) {
+    // The way back is a convenience: an address Firebase does not know must not stop the email.
+    if (!/continue-uri/.test(String((error as { code?: unknown })?.code))) throw error;
+    await firebaseSendEmailVerification(user);
+  }
+}
+
 // ── Firebase adapter ──────────────────────────────────────
 
 class FirebaseAuthService implements AuthService {
@@ -249,7 +262,7 @@ class FirebaseAuthService implements AuthService {
     assertSameUser(cred.user.uid);
     let verificationEmailSent = true;
     try {
-      await firebaseSendEmailVerification(cred.user);
+      await sendVerification(cred.user);
     } catch {
       verificationEmailSent = false;
     }
@@ -384,7 +397,7 @@ class FirebaseAuthService implements AuthService {
   async sendEmailVerification(): Promise<void> {
     const fbUser = this.getAuth().currentUser;
     if (!fbUser) throw new Error("Not authenticated");
-    await firebaseSendEmailVerification(fbUser);
+    await sendVerification(fbUser);
   }
 
   async refreshCurrentUser(): Promise<User | null> {

@@ -9,13 +9,25 @@ import { TIMEFRAMES, type Market, type MarketGroup, type Timeframe } from "./typ
 
 /** Pairs that trade actively enough on Kraken's spot currency market for minute bars. */
 export const KRAKEN_FX = new Set(["EURUSD", "GBPUSD", "USDCHF", "USDCAD", "AUDUSD", "EURGBP", "EURCHF"]);
+/** Currencies with a live minute price against the dollar: Kraken pairs, and Hyperliquid's dollar/yen contract. */
+export const USD_LEGS: Record<string, { provider: "kraken" | "hyperliquid"; code: string; inverse: boolean }> = {
+  EUR: { provider: "kraken", code: "EURUSD", inverse: false }, GBP: { provider: "kraken", code: "GBPUSD", inverse: false }, AUD: { provider: "kraken", code: "AUDUSD", inverse: false },
+  CHF: { provider: "kraken", code: "USDCHF", inverse: true }, CAD: { provider: "kraken", code: "USDCAD", inverse: true }, JPY: { provider: "hyperliquid", code: "xyz:JPY", inverse: true },
+};
+/** Pairs worked out from two live dollar prices, e.g. GBP/JPY from GBP/USD and USD/JPY. */
+export const isCross = (symbol: string) => !KRAKEN_FX.has(symbol) && [symbol.slice(0, 3), symbol.slice(3)].every(c => c === "USD" || !!USD_LEGS[c]);
 const DAILY: readonly Timeframe[] = ["1D", "1W"];
 
 export function forexMarket(p: ForexPair): Market {
-  const spot = KRAKEN_FX.has(p.symbol);
+  const spot = KRAKEN_FX.has(p.symbol), cross = isCross(p.symbol);
+  if (cross) return {
+    id: `FX:${p.symbol}`, provider: "cross", code: p.symbol, symbol: pairLabel(p), name: pairName(p), group: "Forex",
+    kind: p.symbol === "USDJPY" ? "Yen contract on Hyperliquid" : `Calculated from ${[p.base, p.quote].filter(c => c !== "USD").map(c => (USD_LEGS[c].inverse ? `USD/${c}` : `${c}/USD`)).join(" and ")}`,
+    digits: p.digits, timeframes: TIMEFRAMES, words: p.symbol,
+  };
   return {
     id: `FX:${p.symbol}`, provider: spot ? "kraken" : "ecb", code: p.symbol, symbol: pairLabel(p), name: pairName(p), group: "Forex",
-    kind: spot ? "Spot price on Kraken" : p.quote === "CNH" ? "ECB daily reference rate (onshore yuan)" : "ECB daily reference rate",
+    kind: spot ? "Spot price on Kraken" : p.quote === "CNH" ? "Official ECB rate, once a day (onshore yuan)" : "Official ECB rate, once a day",
     digits: p.digits, closeOnly: !spot, timeframes: spot ? TIMEFRAMES : DAILY, words: p.symbol,
   };
 }
@@ -51,16 +63,11 @@ export function hyperliquidMarket(code: string, ctx?: { price?: number; prev?: n
   const known = macro ? MACRO[short] : undefined;
   const price = ctx?.price, prev = ctx?.prev;
   return {
-    id: `HL:${code}`, provider: "hyperliquid", code, symbol: known?.[0] ?? (macro ? short : `${short} perp`),
-    name: known?.[1] ?? (macro ? STOCKS[short] ?? short : `${coinName(short)} perpetual`), group: known?.[2] ?? (macro ? "Stocks" : "Crypto"),
+    id: `HL:${code}`, provider: "hyperliquid", code, symbol: known?.[0] ?? (macro ? short : `${short}/USD`),
+    name: known?.[1] ?? (macro ? STOCKS[short] ?? short : coinName(short)), group: known?.[2] ?? (macro ? "Stocks" : "Crypto"),
     kind: "Perpetual contract on Hyperliquid, trades 24/7", timeframes: TIMEFRAMES, words: known?.[3] ?? short, volume: ctx?.volume,
     ...(price ? { price } : {}), ...(price && prev ? { change: (price / prev - 1) * 100 } : {}),
   };
-}
-
-export function coinbaseMarket(code: string, digits?: number): Market {
-  const [base, quote] = code.split("-");
-  return { id: `CB:${code}`, provider: "coinbase", code, symbol: `${base}/${quote}`, name: coinName(base), group: "Crypto", kind: "Spot price on Coinbase", timeframes: TIMEFRAMES, words: `${base}${quote}`, digits };
 }
 
 const NETWORKS: Record<string, string> = { solana: "Solana", eth: "Ethereum", base: "Base", bsc: "BNB Chain", arbitrum: "Arbitrum", polygon_pos: "Polygon", avax: "Avalanche", optimism: "Optimism", "sui-network": "Sui", ton: "TON", tron: "TRON" };
@@ -71,7 +78,7 @@ export function tokenMarket(network: string, address: string, pool: string, extr
 
 /** Shown before (or without) the live lists. */
 export const STARTER_MARKETS: readonly Market[] = [
-  ...["BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "DOGE-USD", "ADA-USD", "AVAX-USD", "LINK-USD", "LTC-USD"].map(c => coinbaseMarket(c)),
+  ...["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "LTC"].map(c => hyperliquidMarket(c)),
   ...["NVDA", "AAPL", "TSLA", "MSFT", "AMZN", "META", "GOOGL"].map(c => hyperliquidMarket(`xyz:${c}`)),
   ...["SP500", "XYZ100", "GOLD", "SILVER", "CL"].map(c => hyperliquidMarket(`xyz:${c}`)),
 ];
@@ -91,7 +98,8 @@ const SAFE_NET = /^[a-z0-9_-]{2,40}$/, SAFE_POOL = /^[A-Za-z0-9_:.-]{10,120}$/;
 export function marketFromId(id: string | null | undefined): Market | null {
   if (!id) return null;
   if (id.startsWith("FX:")) return FOREX_MARKETS.find(m => m.id === id) ?? null;
-  if (id.startsWith("CB:")) { const code = id.slice(3); return /^[A-Z0-9]{1,15}-(USD|USDC|EUR|GBP)$/.test(code) ? coinbaseMarket(code) : null; }
+  // Coins used to come from Coinbase, whose terms do not allow showing its prices to visitors: old links open the same coin on Hyperliquid.
+  if (id.startsWith("CB:")) { const coin = /^CB:([A-Z0-9]{1,15})-USD$/.exec(id)?.[1]; return coin ? hyperliquidMarket(coin) : null; }
   if (id.startsWith("HL:")) { const code = id.slice(3); return /^(xyz:)?[A-Za-z0-9]{1,20}$/.test(code) ? hyperliquidMarket(code) : null; }
   if (id.startsWith("DEX:")) {
     const rest = id.slice(4), cut = rest.indexOf(":"), net = rest.slice(0, cut), pool = rest.slice(cut + 1);

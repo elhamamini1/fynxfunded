@@ -1,0 +1,210 @@
+import { appendJournal, journalFor } from "@/engine/journal";
+import { newAccount, usdPerUnit } from "@/engine/core";
+import type { OrderChange, PositionChange } from "@/engine/core";
+import { EngineError, type AccountState, type EngineEvent, type InstrumentSpec, type OrderRequest, type Quote } from "@/engine/types";
+import { LocalVenue, type AccountStore, type Snapshot } from "@/engine/venue";
+import { loadBars, type FeedDeps } from "@/trade-chart/feeds";
+import { FOREX_MARKETS, marketFromId } from "@/trade-chart/markets";
+import { TF_SECONDS, type Market, type Timeframe } from "@/trade-chart/types";
+import { catchUp, type MissedBars } from "./catchup";
+import { DemoPrices } from "./prices";
+import { demoMarket, demoRules, marketIdOf, quoteOf, specOf, symbolOf, type DemoMarket, type DemoPlan } from "./specs";
+import { isDeviceKey, profileCopy, readDevice, trimmed, writeDevice, type CloudCopy, type DemoSave } from "./storage";
+
+/**
+ * One trader's demo account: FYNX's own trading engine (LocalVenue) running in
+ * the browser on public prices, saved to the device and the trader's profile.
+ */
+export const WATCH_DEFAULT = ["FX:EURUSD", "FX:GBPUSD", "FX:USDJPY", "HL:xyz:GOLD", "HL:xyz:XYZ100", "HL:xyz:SP500", "HL:BTC", "HL:ETH", "HL:SOL", "HL:xyz:NVDA", "HL:xyz:TSLA", "HL:xyz:AAPL"];
+/** Free prices refresh every 5–25 seconds; older than this is not traded on. */
+export const MAX_PRICE_AGE_MS = 90_000;
+
+export interface DeskView { phase: "loading" | "setup" | "ready"; save: DemoSave | null; snapshot: Snapshot | null; /** Sources that do not answer right now. */ failing: string[]; synced: boolean; version: number }
+
+const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 13)}`;
+
+export class DemoDesk {
+  readonly prices: DemoPrices;
+  private save: DemoSave | null = null;
+  private specs: Record<string, InstrumentSpec> = {};
+  private demos = new Map<string, DemoMarket>();
+  private venue: LocalVenue | null = null;
+  private push: ((q: Quote) => void) | null = null;
+  private listeners = new Set<() => void>();
+  private open = new Map<string, Market>();
+  private timer?: ReturnType<typeof setInterval>; private cloudTimer?: ReturnType<typeof setTimeout>;
+  private busy = false; private closed = false; private catching = false;
+  /** Bars missed while away could not load yet: keep the old "checked until" time and try again. */
+  private owed = false; private retryAt = 0;
+  private eventListeners = new Set<(e: EngineEvent[], away: boolean) => void>();
+  view: DeskView = { phase: "loading", save: null, snapshot: null, failing: [], synced: true, version: 0 };
+
+  constructor(readonly uid: string, private deps: FeedDeps & { cloud?: CloudCopy; now?: () => number } = {}) {
+    this.prices = new DemoPrices(() => this.markets(), () => this.onPrices(), deps);
+  }
+  private now = () => (this.deps.now ?? Date.now)();
+  private get cloud() { return this.deps.cloud ?? profileCopy; }
+
+  async start() {
+    const local = readDevice(this.uid), remote = await Promise.race([this.cloud.read(this.uid).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 6000))]);
+    if (this.closed) return;
+    // Whichever copy changed last is the account.
+    this.save = !local ? remote : !remote ? local : remote.updatedAt > local.updatedAt ? remote : local;
+    this.build(); this.prices.start();
+    if (typeof window !== "undefined") { window.addEventListener("storage", this.other); document.addEventListener("visibilitychange", this.seen); window.addEventListener("pagehide", this.flush); }
+    this.timer = setInterval(() => void this.step(), 2000);
+    if (this.save) await this.returnTo(); else this.show({ phase: "setup" });
+  }
+  stop() {
+    this.closed = true; clearInterval(this.timer); this.prices.stop(); this.flush();
+    if (typeof window !== "undefined") { window.removeEventListener("storage", this.other); document.removeEventListener("visibilitychange", this.seen); window.removeEventListener("pagehide", this.flush); }
+  }
+  subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
+  onEvents(l: (e: EngineEvent[], away: boolean) => void) { this.eventListeners.add(l); return () => { this.eventListeners.delete(l); }; }
+  private show(v: Partial<DeskView>) { this.view = { ...this.view, save: this.save, failing: [...this.prices.failing], ...v, version: this.view.version + 1 }; this.listeners.forEach(l => l()); }
+
+  /* ---------------------------------------------------------------- account */
+
+  /** Opens a new demo account; an existing one is replaced. */
+  async begin(plan: DemoPlan) {
+    const now = this.now(), watch = this.save?.watch.length ? this.save.watch : WATCH_DEFAULT;
+    this.save = { v: 1, plan, state: newAccount(`demo_${now.toString(36)}`, demoRules(plan), now), markets: {}, watch, updatedAt: now, checkedAt: now };
+    this.build(); this.keep(this.save.state); this.show({ phase: "ready", snapshot: null }); await this.prices.refresh(); await this.step();
+  }
+
+  private build() {
+    this.specs = {}; this.demos.clear(); this.venue = null; this.push = null;
+    if (!this.save) return;
+    for (const d of Object.values(this.save.markets)) this.add(d);
+    const store: AccountStore = {
+      load: async () => this.save?.state ?? null,
+      save: async (state, expected) => { if (!this.save || (this.save.state.sequence !== expected && expected !== -1)) throw new EngineError("conflict", "The account changed in another window. Try again."); this.keep(state); },
+    };
+    this.venue = new LocalVenue(this.specs, store, async () => demoRules(this.save!.plan), { maxQuoteAgeMs: MAX_PRICE_AGE_MS }, this.now, newId);
+    // Markets join while the page is open, so quotes go straight into the venue's book.
+    this.push = q => { this.venue!.quotes[q.symbol] = q; };
+    this.venue.onEvents((_id, events) => this.eventListeners.forEach(l => l(events, false)));
+    this.feed();
+  }
+  private keep(state: AccountState) {
+    if (!this.save) return;
+    this.save = trimmed({ ...this.save, state, updatedAt: this.now() });
+    writeDevice(this.uid, this.save); this.syncSoon();
+  }
+  private syncSoon() { clearTimeout(this.cloudTimer); this.cloudTimer = setTimeout(this.flush, 4000); }
+  private flush = () => {
+    if (this.cloudTimer === undefined || !this.save) return;
+    clearTimeout(this.cloudTimer); this.cloudTimer = undefined;
+    this.cloud.write(this.uid, this.save).then(() => { if (!this.closed && !this.view.synced) this.show({ synced: true }); }, () => { if (!this.closed && this.view.synced) this.show({ synced: false }); });
+  };
+  /** Another tab of this account saved: use its copy. */
+  private other = (e: StorageEvent) => { if (!isDeviceKey(this.uid, e.key)) return; const s = readDevice(this.uid); if (s && s.updatedAt > (this.save?.updatedAt ?? 0)) { this.save = s; for (const d of Object.values(s.markets)) this.add(d); if (!this.venue) this.build(); void this.step(); } };
+  private seen = () => { if (document.visibilityState === "visible") void this.returnTo(); else { this.mark(); this.flush(); } };
+  /** Remembers until when prices were checked. */
+  private mark() { if (this.save && !this.catching && !this.owed) { this.save = { ...this.save, checkedAt: this.now() }; writeDevice(this.uid, this.save); } }
+
+  /* ---------------------------------------------------------------- markets and prices */
+
+  private add(d: DemoMarket) { const symbol = symbolOf(d.market); if (!this.specs[symbol]) { this.specs[symbol] = specOf(d); this.demos.set(symbol, d); } }
+  /** Every market whose price is needed: watched, open on screen, and in a trade or order. */
+  markets(): Market[] {
+    const map = new Map<string, Market>(this.open);
+    for (const id of this.save?.watch ?? WATCH_DEFAULT) { const m = marketFromId(id); if (m && !map.has(id)) map.set(id, m); }
+    for (const p of [...(this.save?.state.positions ?? []), ...(this.save?.state.orders ?? [])]) { const d = this.save!.markets[p.symbol]; if (d) map.set(d.market.id, d.market); }
+    return [...map.values()];
+  }
+  /** The market on the chart or in the order ticket. */
+  focus(m: Market) { this.open = new Map([[m.id, m]]); if (!this.prices.book.has(m.id)) void this.prices.refresh(); else this.feed(); }
+  toggleWatch(id: string) {
+    if (!this.save) return;
+    const watch = this.save.watch.includes(id) ? this.save.watch.filter(w => w !== id) : [id, ...this.save.watch].slice(0, 60);
+    this.save = { ...this.save, watch, updatedAt: this.now() }; writeDevice(this.uid, this.save); this.syncSoon(); this.show({}); void this.prices.refresh();
+  }
+  /** The contract and price of a market, or null until its first price arrives. */
+  quote(m: Market): { demo: DemoMarket; spec: InstrumentSpec; quote: Quote } | null {
+    const p = this.prices.book.get(m.id); if (!p) return null;
+    const symbol = symbolOf(m), demo = this.demos.get(symbol) ?? demoMarket(m, p.price);
+    return { demo, spec: this.specs[symbol] ?? specOf(demo), quote: quoteOf(demo, p.price, p.time) };
+  }
+  /** Dollars for one unit of a currency; null until its price arrives. */
+  usd(currency: string): number | null { try { return usdPerUnit(this.venue?.quotes ?? {}, currency); } catch { return null; } }
+  marketOf(symbol: string): Market | null { return this.demos.get(symbol)?.market ?? marketFromId(marketIdOf(symbol)); }
+  digitsOf(symbol: string): number { return this.demos.get(symbol)?.digits ?? 2; }
+
+  private onPrices() { this.feed(); this.show({}); void this.step(); }
+  private feed() {
+    if (!this.push) return;
+    // All currency pairs are always in the book: profits in yen, pounds… are turned into dollars with them.
+    for (const m of [...FOREX_MARKETS, ...this.markets()]) { const p = this.prices.book.get(m.id); if (!p) continue; const d = this.demos.get(symbolOf(m)) ?? demoMarket(m, p.price); this.push(quoteOf(d, p.price, p.time)); }
+  }
+  /** One engine step: fills, stops, targets, limits, figures. */
+  private async step() {
+    if (!this.venue || !this.save || this.busy || this.catching || this.closed) return;
+    const now = this.now(), visible = typeof document === "undefined" || document.visibilityState === "visible";
+    if (visible && now >= this.retryAt && (this.owed || now - this.save.checkedAt > 120_000)) { void this.returnTo(); return; }
+    this.busy = true;
+    try {
+      const s = await this.venue.snapshot(this.save.state.accountId); if (this.closed || !this.save) return;
+      // "Checked" only counts while prices really arrive for everything the account holds.
+      const fresh = this.held(this.save).every(symbol => { const q = this.venue!.quotes[symbol]; return !!q && now - q.time < 45_000; });
+      if (visible && fresh && !this.owed) this.save = { ...this.save, checkedAt: now };
+      this.show({ phase: "ready", snapshot: s });
+    }
+    catch { /* a conflict with another tab or a missing price: the next step tries again */ }
+    finally { this.busy = false; }
+  }
+
+  /** Plays the bars missed while the page was closed or in the background. */
+  private async returnTo() {
+    const save = this.save; if (!save || this.catching) return;
+    const now = this.now(), gap = (now - save.checkedAt) / 1000, held = this.held(save);
+    this.catching = true; let failed = false;
+    try {
+      await this.prices.refresh();
+      if (gap > 75 && held.length && save.state.status === "active") {
+        const tf: Timeframe = gap < 10 * 3600 ? "1m" : gap < 6 * 86_400 ? "15m" : "1H", sec = TF_SECONDS[tf], missed: MissedBars[] = [];
+        const loads = await Promise.allSettled(held.map(async symbol => {
+          const demo = save.markets[symbol]; if (!demo || !demo.market.timeframes.includes(tf)) return;
+          const page = await loadBars(demo.market, tf, null, this.deps);
+          // The bar in which the page closed was partly seen already: start with the next one.
+          missed.push({ demo, bars: page.bars.filter(b => b.t * 1000 >= save.checkedAt && (b.t + sec) * 1000 <= now) });
+        }));
+        failed = loads.some(l => l.status === "rejected");
+        if (failed || this.closed || this.save?.state !== save.state) return;
+        const r = catchUp(save.state, { rules: demoRules(save.plan), specs: this.specs, quotes: this.venue?.quotes ?? {}, missed, seconds: sec, until: now, newId });
+        if (r.state !== save.state) {
+          const state = appendJournal(r.state, journalFor(r.events, save.state, r.state, now, s => this.digitsOf(s)));
+          this.keep(state); this.eventListeners.forEach(l => l(r.events, true));
+        }
+      }
+    } finally {
+      this.catching = false; this.owed = failed; this.retryAt = failed ? this.now() + 30_000 : 0;
+      if (!failed && !this.closed && this.save) { this.save = { ...this.save, checkedAt: now }; writeDevice(this.uid, this.save); }
+      if (!this.closed) { this.show({ phase: "ready" }); await this.step(); }
+    }
+  }
+  private held(s: DemoSave) { return [...new Set([...s.state.positions, ...s.state.orders].map(p => p.symbol))]; }
+
+  /* ---------------------------------------------------------------- orders */
+
+  private async run(job: (v: LocalVenue, id: string) => Promise<Snapshot>): Promise<Snapshot> {
+    if (!this.venue || !this.save || this.catching) throw new EngineError("not_ready", "The demo account is still loading. Try again in a moment.");
+    try { const s = await job(this.venue, this.save.state.accountId); this.show({ snapshot: s }); return s; }
+    catch (e) { throw e instanceof EngineError ? new EngineError(e.code, this.plain(e.message)) : e; }
+  }
+  /** Engine messages use internal names: show the trader's. */
+  private plain(text: string) { let out = text; for (const [symbol, d] of this.demos) out = out.split(symbol).join(d.market.symbol); return out; }
+  place(m: Market, order: Omit<OrderRequest, "symbol">) {
+    if (m.closeOnly) return Promise.reject(new EngineError("no_quote", `${m.symbol} has one official price a day, so it is for charts only.`));
+    const q = this.quote(m); if (!q || !this.save) return Promise.reject(new EngineError("no_quote", `No price for ${m.symbol} right now. Try again in a moment.`));
+    const symbol = symbolOf(m); this.add(q.demo);
+    if (!this.save.markets[symbol]) { const { price: _p, change: _c, volume: _v, ...market } = m; this.save = { ...this.save, markets: { ...this.save.markets, [symbol]: { ...q.demo, market } } }; }
+    this.push?.(q.quote);
+    return this.run((v, id) => v.place(id, { ...order, symbol, clientId: order.clientId ?? newId("c") }));
+  }
+  close(positionId: string, lots?: number) { return this.run((v, id) => v.close(id, positionId, lots)); }
+  modify(positionId: string, change: PositionChange) { return this.run((v, id) => v.modify(id, positionId, change)); }
+  modifyOrder(orderId: string, change: OrderChange) { return this.run((v, id) => v.modifyOrder(id, orderId, change)); }
+  cancel(orderId: string) { return this.run((v, id) => v.cancel(id, orderId)); }
+  reverse(positionId: string) { return this.run((v, id) => v.reverse(id, positionId, newId("c"))); }
+}

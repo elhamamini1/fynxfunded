@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { authDestinationFromSearch, isDemoDestination } from "@/lib/auth-destination";
 import { mapFirebaseError } from "@/lib/auth-error-map";
 
 export default function Signup() {
@@ -16,7 +17,17 @@ export default function Signup() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
-  const { signUp, signInWithGoogle, signInWithApple, sendEmailVerification } = useAuth();
+  const { signUp, signInWithGoogle, signInWithApple, sendEmailVerification, refreshUser } = useAuth();
+  const demo = isDemoDestination(authDestinationFromSearch(location.search));
+  const refresh = useRef(refreshUser); refresh.current = refreshUser;
+
+  // Back from the email app: go on by itself once the address is confirmed.
+  useEffect(() => {
+    if (!signupSuccess) return;
+    const back = () => { if (document.visibilityState === "visible" && !submitting.current) void (async () => { try { await refresh.current(); } catch { /* Not confirmed yet. */ } })(); };
+    document.addEventListener("visibilitychange", back); window.addEventListener("focus", back);
+    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
+  }, [signupSuccess]);
 
   const handleProvider = async (provider: () => Promise<void>) => {
     if (submitting.current) return;
@@ -66,6 +77,14 @@ export default function Signup() {
     finally { submitting.current = false; setBusy(false); }
   };
 
+  const confirmed = async () => {
+    if (submitting.current) return;
+    submitting.current = true; setBusy(true); setError("");
+    try { await refreshUser(); }
+    catch (err: any) { setError(err?.code === "auth/email-not-verified" ? "Your email is not confirmed yet. Open the link in the email first, then try again." : mapFirebaseError(err)); }
+    finally { submitting.current = false; setBusy(false); }
+  };
+
   if (signupSuccess) {
     return (
       <main className="min-h-screen flex items-center justify-center dot-grid relative px-6">
@@ -77,9 +96,10 @@ export default function Signup() {
           </div>
           <h1 className="text-lg font-semibold mb-2">{verificationSent ? "Check your email" : "Your account is created"}</h1>
           {verificationSent ? <p role="status" className="text-sm text-muted-foreground mb-6">
-            We've sent a verification link to <strong>{email}</strong>. Open the link, then log in.
+            We've sent a verification link to <strong>{email}</strong>. Open the link, then come back here. If you do not see it, look in your spam folder.
           </p> : <p className="text-sm text-muted-foreground mb-6">Verify <strong>{email}</strong> to finish setting up your account. You do not need to sign up again.</p>}
           {error && <p role="alert" className="text-sm text-destructive mb-4">{error}</p>}
+          {verificationSent && <button type="button" disabled={busy} onClick={confirmed} className="mb-4 w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{busy ? "Please wait…" : demo ? "I confirmed it, open my demo" : "I confirmed it, continue"}</button>}
           <button type="button" disabled={busy} onClick={resendVerification} className="block w-full mb-4 text-sm underline">{busy ? "Sending…" : verificationSent ? "Resend verification email" : "Send verification email"}</button>
           <Link to={`/login${location.search}`} className="text-sm text-foreground hover:underline">Go to Login</Link>
         </div>
@@ -94,14 +114,18 @@ export default function Signup() {
           <Link to="/" className="text-2xl font-bold tracking-tight">
             FYNX<span className="text-muted-foreground font-light ml-1">Funded</span>
           </Link>
-          <h1 className="mt-2 text-sm font-normal text-muted-foreground">Create your FYNX account. New purchases and trading remain paused.</h1>
+          {demo ? <>
+            <h1 className="mt-6 text-2xl font-bold tracking-tight">Get your free demo account</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Trade forex, stocks, gold and crypto with demo money. No payment and no card.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Already have an account? <Link to={`/login${location.search}`} className="text-foreground underline underline-offset-4">Log in</Link></p>
+          </> : <h1 className="mt-2 text-sm font-normal text-muted-foreground">Create your FYNX account. It is free and opens demo trading. Funded accounts are not on sale yet.</h1>}
         </div>
 
         {error && <p role="alert" className="text-sm text-destructive mb-4 text-center">{error}</p>}
 
         <form aria-busy={busy} onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="signup-name" className="text-xs font-medium text-muted-foreground block mb-1.5">Full Name</label>
+            <label htmlFor="signup-name" className="text-xs font-medium text-muted-foreground block mb-1.5">{demo ? "Name (optional)" : "Full Name"}</label>
             <input
               id="signup-name"
               name="name"
@@ -111,8 +135,8 @@ export default function Signup() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full bg-card border border-border rounded-md px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-foreground/30 transition-shadow"
-              placeholder="John Doe"
-              required
+              placeholder={demo ? "" : "John Doe"}
+              required={!demo}
             />
           </div>
           <div>
@@ -164,7 +188,7 @@ export default function Signup() {
             disabled={busy}
             className="w-full bg-primary text-primary-foreground py-2.5 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors"
           >
-            {busy ? "Please wait…" : "Create Account"}
+            {busy ? "Please wait…" : demo ? "Get my demo account" : "Create Account"}
           </button>
         </form>
 
@@ -194,7 +218,7 @@ export default function Signup() {
           </button>
         </div>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+        <p hidden={demo} className="mt-6 text-center text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link to={`/login${location.search}`} className="text-foreground hover:underline">Log in</Link>
         </p>

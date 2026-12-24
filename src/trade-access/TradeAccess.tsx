@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTheme } from 'next-themes';
-import { Activity, ArrowDownRight, ArrowLeft, ChevronDown, LogOut, ArrowUpRight, BarChart3, CheckCircle2, Clock, History, Info, Layers, LineChart, ListOrdered, LockKeyhole, Mail, Newspaper, PauseCircle, CalendarClock, Minus, Pencil, Plus, RefreshCw, Search, ShieldAlert, Star, User, Wallet, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ChevronDown, LogOut, ArrowUpRight, BarChart3, CheckCircle2, Clock, History, Info, Layers, LineChart, ListOrdered, LockKeyhole, Mail, Newspaper, PauseCircle, CalendarClock, Minus, Pencil, Plus, RefreshCw, Search, ShieldAlert, Star, User, Wallet, X } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
+import TradeMark from '@/components/TradeMark';
 import { useAuth } from '@/contexts/AuthContext';
 import { fundedAccessCall } from '@/services/funded-access';
 import { positionSizeLink } from '@/lib/positionSize';
@@ -179,7 +180,7 @@ export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = 
     <header className="border-b bg-card">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <Link to="/trade" aria-label="FYNX Trade home" className="flex items-center gap-2 text-[17px] font-semibold tracking-tight"><span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 shadow-[0_0_20px_-6px_rgba(251,191,36,.7)]"><Activity size={16} strokeWidth={2.5} className="text-black" aria-hidden="true" /></span>FYNX <span className="font-normal text-muted-foreground">Trade</span></Link>
+          <TradeMark />
           {loadedFor === uid && accounts.length > 0 && <label className="hidden min-w-0 items-center gap-2 text-xs text-muted-foreground sm:flex"><span className="sr-only">Trading account</span>
             <select value={requested || accounts[0]?.accountId} onChange={e => setParams(prev => { const next = new URLSearchParams(prev); next.set('account', e.target.value); return next; })} className="max-w-[260px] truncate rounded-md border bg-background px-2 py-1.5 font-mono text-xs text-foreground">
               {accounts.map(a => <option key={a.accountId} value={a.accountId}>#{a.accountId.slice(-8)} · {money(a.startingBalance)} · {a.status}</option>)}
@@ -200,7 +201,7 @@ export default function TradeAccess({ gateway }: { gateway?: TradingGateway } = 
 
     {!tradingLive && <div className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs sm:px-5" role="note" data-testid="trading-soon">
       <LockKeyhole size={14} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
-      <p><span className="font-medium">Trading opens soon.</span> <span className="text-muted-foreground"><span className="hidden sm:inline">Prices, charts and the order panel are ready. </span>Order placement unlocks when FYNX switches on trading for your account; until then no order is sent.</span></p>
+      <p><span className="font-medium">Trading opens soon.</span> <span className="text-muted-foreground"><span className="hidden sm:inline">Prices, charts and the order panel are ready. </span>Order placement unlocks when FYNX switches on trading for your account; until then no order is sent.</span> <Link to="/trade/demo" className="font-medium underline underline-offset-2">Trade on a demo account now</Link></p>
     </div>}
     {engine.status?.paused && <div data-testid="trading-paused" role="status" className="flex items-start gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs sm:px-5">
       <PauseCircle size={14} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />

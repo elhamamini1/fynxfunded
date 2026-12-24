@@ -10,8 +10,8 @@ import { TF_SECONDS, type Anchor, type Candle, type ChartType, type Drawing, typ
  */
 
 const THEMES = {
-  dark: { bg: "#0f1115", grid: "#1b1f27", axis: "#262b35", text: "#939cab", strong: "#eef1f6", up: "#26b07f", down: "#ee5566", cross: "#6b7484", tag: "#303744", pane: "#0f1115" },
-  light: { bg: "#ffffff", grid: "#eef0f4", axis: "#dde1e8", text: "#5d6777", strong: "#141922", up: "#0b9a68", down: "#d93a4c", cross: "#8a93a3", tag: "#39414f", pane: "#ffffff" },
+  dark: { bg: "#0a0a0a", grid: "#181818", axis: "#292929", text: "#9a9a9a", strong: "#f5f5f5", up: "#26b07f", down: "#ee5566", cross: "#707070", tag: "#3a3a3a", pane: "#0a0a0a" },
+  light: { bg: "#ffffff", grid: "#f0f0f0", axis: "#dedede", text: "#5f5f5f", strong: "#111111", up: "#0b9a68", down: "#d93a4c", cross: "#8c8c8c", tag: "#333333", pane: "#ffffff" },
 };
 type Theme = typeof THEMES.dark;
 const FONT = "11px Inter, system-ui, sans-serif", BOLD = "600 11px Inter, system-ui, sans-serif";
@@ -29,12 +29,15 @@ export interface EngineEvents {
   onNeedOlder?: () => void;
   onTextNeeded?: (d: Drawing) => void;
   onAuto?: (auto: boolean) => void;
+  /** The trader dragged one of the account lines to a new price. */
+  onLineMove?: (id: string, price: number) => void;
+  onLineTap?: (id: string) => void;
   onAway?: (away: boolean) => void;
 }
 
 interface Computed { cfg: IndicatorConfig; lines: { s: Series; color: string; width?: number; dash?: number[] }[]; band?: [Series, Series]; hist?: Series; trend?: boolean[]; cloud?: { a: Series; b: Series; shift: number }; range?: [number, number]; guides?: number[] }
 interface Pane { top: number; height: number; comp: Computed | null; lo: number; hi: number }
-type Mode = null | "pan" | "scaleY" | "scaleX" | "draw" | "handle" | "move" | "pinch" | "cross";
+type Mode = null | "line" | "pan" | "scaleY" | "scaleX" | "draw" | "handle" | "move" | "pinch" | "cross";
 
 let counter = 0;
 const newId = () => `d${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -47,14 +50,14 @@ export class ChartEngine {
   private tf: Timeframe = "15m"; private digits = 2; private fixedDigits: number | undefined;
   private type: ChartType = "candles"; private closeOnly = false;
   private configs: IndicatorConfig[] = []; private comps: Computed[] = []; private stale = true;
-  private lines: PriceLine[] = [];
+  private lines: PriceLine[] = []; private held: { id: string; price: number } | null = null;
   private theme: Theme = THEMES.dark;
   private right = 0; private barW = 8;
   private auto = true; private log = false; private lo = 0; private hi = 1;
   private axisW = 64; private panes: Pane[] = [];
   private zone: "local" | "utc" = "local"; private magnet = false; private hideDrawings = false; private stay = false;
   private drawings: Drawing[] = []; private selected: string | null = null; private draft: Drawing | null = null;
-  private tool: ToolId | null = null; private color = "#f5b942"; private width = 2;
+  private tool: ToolId | null = null; private color = "#4c8dff"; private width = 2;
   private undoStack: string[] = []; private redoStack: string[] = [];
   private replay: number | null = null;
   private cursor: Pt | null = null; private touchCross = false;
@@ -107,10 +110,6 @@ export class ChartEngine {
     this.sync();
   }
   push(fresh: Candle[]) { this.change(mergeBars(this.all, fresh)); }
-  trade(t: { price: number; size: number; time: number }) {
-    const b = applyTrade(this.all, TF_SECONDS[this.tf], t);
-    if (b) this.change(mergeBars(this.all, [b]));
-  }
   private change(next: Candle[]) {
     const added = next.length - this.all.length, follow = this.right >= this.all.length - 1;
     this.all = next;
@@ -124,6 +123,10 @@ export class ChartEngine {
     this.stale = true; this.draw();
   }
   get lastBar(): Candle | null { return this.bars[this.bars.length - 1] ?? null; }
+  /** Height of the text shown over the top of the chart. */
+  covered = 0;
+  /** The newest loaded bar, also while a replay shows older ones. */
+  get newest(): Candle | null { return this.all[this.all.length - 1] ?? null; }
   get firstTime(): number | null { return this.all[0]?.t ?? null; }
   get priceDigits() { return this.digits; }
 
@@ -132,7 +135,15 @@ export class ChartEngine {
   setTheme(dark: boolean) { this.theme = dark ? THEMES.dark : THEMES.light; this.draw(); }
   setType(t: ChartType) { this.type = t; this.stale = true; this.draw(); }
   setIndicators(list: IndicatorConfig[]) { this.configs = list; this.stale = true; this.draw(); }
-  setLines(list: PriceLine[]) { this.lines = list; this.draw(); }
+  setLines(list: PriceLine[]) { this.lines = list; if (this.mode !== "line") this.held = null; this.draw(); }
+  /** Puts a dragged line back (the change was refused). */
+  releaseLine() { this.held = null; this.draw(); }
+  private lineAt(p: Pt, touch: boolean): PriceLine | null {
+    let best: PriceLine | null = null, dist = touch ? 16 : 7;
+    // Stops and targets first: they can be dragged, the entry line only opens the trade.
+    for (const l of this.lines) { const d = Math.abs(this.y(l.price) - p.y) + (l.drag ? 0 : 3); if (d < dist && (l.drag || p.x < 190)) { dist = d; best = l; } }
+    return best;
+  }
   setLog(on: boolean) { if (this.log !== on) { this.log = on; this.auto = true; this.events.onAuto?.(true); this.draw(); } }
   setAuto(on: boolean) { this.auto = on; this.setTouch(); this.events.onAuto?.(on); this.draw(); }
   setZone(z: "local" | "utc") { this.zone = z; this.draw(); }
@@ -367,9 +378,9 @@ export class ChartEngine {
   private series(g: CanvasRenderingContext2D, from: number, to: number) {
     const t = this.theme, kind = this.closeOnly && this.type !== "area" ? "line" : this.type;
     if (kind === "line" || kind === "area") {
-      const accent = "#f5b942";
+      const accent = this.theme.strong, glow = this.theme === THEMES.dark ? "255,255,255" : "20,25,34";
       if (kind === "area" && to >= from) {
-        const m = this.panes[0], f = g.createLinearGradient(0, m.top, 0, m.top + m.height); f.addColorStop(0, "rgba(245,185,66,.28)"); f.addColorStop(1, "rgba(245,185,66,0)");
+        const m = this.panes[0], f = g.createLinearGradient(0, m.top, 0, m.top + m.height); f.addColorStop(0, `rgba(${glow},.18)`); f.addColorStop(1, `rgba(${glow},0)`);
         g.beginPath(); g.moveTo(this.x(from), m.height); for (let i = from; i <= to; i++) g.lineTo(this.x(i), this.y(this.shown[i].c)); g.lineTo(this.x(to), m.height); g.closePath(); g.fillStyle = f; g.fill();
       }
       this.line(g, this.shown.map(b => b.c), from, to, accent, 2, v => this.y(v)); return;
@@ -450,10 +461,16 @@ export class ChartEngine {
   private priceTags(g: CanvasRenderingContext2D) {
     const t = this.theme, pw = this.plotW(), m = this.panes[0], inside = (y: number) => y >= m.top && y <= m.top + m.height;
     const tones = { entry: "#4c8dff", stop: t.down, target: t.up, order: "#f08a5d" };
-    for (const l of this.lines) {
-      const y = this.y(l.price); if (!inside(y)) continue;
+    const placed: { x: number; y: number; w: number }[] = [];
+    for (const given of this.lines) {
+      const l = this.held?.id === given.id ? { ...given, price: this.held.price } : given, y = this.y(l.price); if (!inside(y)) continue;
       const c = tones[l.tone]; g.strokeStyle = c; g.lineWidth = 1; g.setLineDash(l.tone === "entry" ? [] : [6, 4]); g.beginPath(); g.moveTo(0, Math.round(y) + 0.5); g.lineTo(pw, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]);
-      const w = g.measureText(l.label).width + 12; g.fillStyle = c; g.fillRect(8, y - 9, w, 18); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(l.label, 14, y);
+      const text = l.drag ? `⇕ ${l.label}` : l.label, w = g.measureText(text).width + 12, right = y - 10 < this.covered;
+      // Under the price text the label moves to the right edge; labels at the same height sit side by side.
+      let x = right ? pw - w - 8 : 8;
+      for (const o of placed) if (Math.abs(o.y - y) < 19 && x < o.x + o.w && x + w > o.x) x = right ? o.x - w - 4 : o.x + o.w + 4;
+      placed.push({ x, y, w });
+      g.fillStyle = c; g.fillRect(x, y - 9, w, 18); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(text, x + 6, y);
       this.tag(g, y, formatPrice(l.price, this.digits), c, "#fff");
     }
     const last = this.bars[this.bars.length - 1], y = this.y(last.c); if (!inside(y)) return;
@@ -558,6 +575,8 @@ export class ChartEngine {
     if (p.x >= this.plotW()) { this.mode = p.y < this.panes[0].height ? "scaleY" : null; return; }
     if (p.y >= this.h - TIME_H) { this.mode = "scaleX"; return; }
     if (this.tool && this.inPlot(p)) { this.beginDraw(p); return; }
+    const line = this.inPlot(p) ? this.lineAt(p, touch) : null;
+    if (line) { this.mode = "line"; this.held = { id: line.id, price: line.price }; return; }
     const found = this.inPlot(p) ? this.hit(p, touch) : null;
     if (found && !found.d.locked && (found.handle >= 0 || found.d.id === this.selected || !touch)) {
       this.start.before = JSON.stringify(this.drawings); this.start.anchors = found.d.points.map(a => ({ ...a })); this.start.handle = found.handle; this.start.at = this.anchor(p);
@@ -591,6 +610,7 @@ export class ChartEngine {
       case "scaleY": { if (!this.start.moved) return; if (this.auto) this.setAuto(false); const k = Math.exp(dy / 180), mid = (this.start.lo + this.start.hi) / 2, half = ((this.start.hi - this.start.lo) / 2) * k; this.lo = mid - half; this.hi = mid + half; this.draw(); return; }
       case "scaleX": { this.barW = clamp(this.start.barW * Math.exp(-dx / 160), MIN_BAR, MAX_BAR); this.right = this.start.right; this.draw(); return; }
       case "draw": this.cursor = p; this.extendDraft(p); this.draw(); return;
+      case "line": if (this.held && this.start.moved && this.lines.find(l => l.id === this.held!.id)?.drag) { this.held.price = Number(this.price(clamp(p.y, 4, this.panes[0].height - 4)).toFixed(this.digits)); this.draw(); } return;
       case "handle": case "move": this.dragDrawing(p); return;
       case "cross": this.cursor = p; this.drawTop(); return;
     }
@@ -605,6 +625,7 @@ export class ChartEngine {
     if (mode === "pinch") { if (this.pointers.size === 0) this.mode = null; return; }
     if (this.pointers.size) return;
     this.mode = null;
+    if (mode === "line") { const h = this.held, moved = this.start.moved, can = this.lines.find(l => l.id === h?.id)?.drag; if (h && !moved) { this.held = null; this.events.onLineTap?.(h.id); } else if (h && can) this.events.onLineMove?.(h.id, h.price); else this.held = null; this.draw(); return; }
     if (mode === "draw") { this.endPress(p); if (touch) this.cursor = null; this.draw(); return; }
     if (mode === "handle" || mode === "move") {
       if (this.start.moved) { this.remember(this.start.before); this.commit(); } return;
@@ -636,7 +657,7 @@ export class ChartEngine {
   private leave = (e: PointerEvent) => { if (e.pointerType === "mouse" && !this.mode) { this.cursor = null; this.drawTop(); } };
   private menu = (e: Event) => { if (this.pointers.size || this.touchCross) e.preventDefault(); };
   /** While the crosshair, a drawing or a pinch is active, the page must not scroll underneath. */
-  private touchMove = (e: TouchEvent) => { if (e.cancelable && (this.mode === "cross" || this.mode === "draw" || this.mode === "handle" || this.mode === "move" || this.mode === "pinch" || e.touches.length > 1)) e.preventDefault(); };
+  private touchMove = (e: TouchEvent) => { if (e.cancelable && (this.mode === "cross" || this.mode === "draw" || this.mode === "handle" || this.mode === "move" || this.mode === "line" || this.mode === "pinch" || e.touches.length > 1)) e.preventDefault(); };
   private wheel = (e: WheelEvent) => {
     if (!this.shown.length) return; e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit, p = this.point(e);

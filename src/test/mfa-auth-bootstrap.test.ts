@@ -107,3 +107,17 @@ it("signout during profile hydration cannot restore a completed login", async ()
   await rejected;
   expect(authService.getCurrentUser()).toBeNull(); expect(fake.loginSession).not.toHaveBeenCalled();
 });
+
+it("the email link brings a demo sign-up back to the demo, and the email still goes out when that address is refused", async () => {
+  window.history.replaceState({}, "", "/signup?next=%2Ftrade%2Fdemo");
+  try {
+    await authService.signUp("qa@example.invalid", "test-only-password", "");
+    expect(fake.sendVerification).toHaveBeenLastCalledWith(fake.auth.currentUser, { url: `${window.location.origin}/login?next=%2Ftrade%2Fdemo` });
+    expect(fake.records.get("users/qa")).toMatchObject({ displayName: "Trader" });
+    fake.sendVerification.mockReset().mockRejectedValueOnce(Object.assign(Error("x"), { code: "auth/unauthorized-continue-uri" })).mockResolvedValue(undefined);
+    await authService.sendEmailVerification();
+    expect(fake.sendVerification).toHaveBeenCalledTimes(2); expect(fake.sendVerification.mock.calls[1]).toHaveLength(1);
+    window.history.replaceState({}, "", "/signup?next=https%3A%2F%2Fevil.example");
+    fake.sendVerification.mockClear(); await authService.sendEmailVerification(); expect(fake.sendVerification.mock.calls[0]).toHaveLength(1);
+  } finally { window.history.replaceState({}, "", "/"); }
+});

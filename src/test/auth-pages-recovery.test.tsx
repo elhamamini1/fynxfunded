@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mock = vi.hoisted(() => ({
   signIn: vi.fn(), signUp: vi.fn(), signInWithGoogle: vi.fn(), signInWithApple: vi.fn(),
-  signOut: vi.fn(), sendEmailVerification: vi.fn(), resetPassword: vi.fn(),
+  signOut: vi.fn(), sendEmailVerification: vi.fn(), resetPassword: vi.fn(), refreshUser: vi.fn(),
   verifyPasswordResetCode: vi.fn(), confirmPasswordReset: vi.fn(), mfaStatus: vi.fn(),
   auth: { currentUser: null as null | { uid: string; email: string; emailVerified: boolean } },
   listener: null as null | ((user: unknown) => Promise<void>),
@@ -145,6 +145,37 @@ describe('signup recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect(await screen.findByText('Welcome back. Log in to your dashboard.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup?next=%2Ftrade%2Faccess');
+  });
+});
+
+describe('free demo sign-up', () => {
+  const demo = '/signup?next=%2Ftrade%2Fdemo';
+  it('asks only for an email and a password, and says it is free', async () => {
+    show(<Signup />, demo);
+    expect(screen.getByRole('heading', { name: 'Get your free demo account' })).toBeVisible();
+    expect(screen.getByText(/No payment and no card/)).toBeVisible();
+    expect(screen.getByLabelText('Name (optional)')).not.toBeRequired();
+    expect(screen.getAllByRole('link', { name: 'Log in' })[0]).toHaveAttribute('href', '/login?next=%2Ftrade%2Fdemo');
+    change('Email', 'new@example.com'); change('Password', 'Password!1'); submit('Get my demo account');
+    expect(await screen.findByRole('button', { name: 'I confirmed it, open my demo' })).toBeVisible();
+    expect(mock.signUp).toHaveBeenCalledExactlyOnceWith('new@example.com', 'Password!1', '');
+  });
+  it('goes on after the email is confirmed and explains when it is not', async () => {
+    show(<Signup />, demo); change('Email', 'new@example.com'); change('Password', 'Password!1'); submit('Get my demo account');
+    mock.refreshUser.mockRejectedValueOnce(error('auth/email-not-verified', 'x')).mockResolvedValue(undefined);
+    const go = await screen.findByRole('button', { name: 'I confirmed it, open my demo' });
+    fireEvent.click(go); expect(await screen.findByRole('alert')).toHaveTextContent('not confirmed yet');
+    fireEvent.click(go); await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(mock.refreshUser).toHaveBeenCalledTimes(3);
+  });
+  it('checks once on the login page when someone comes back from the email link', async () => {
+    show(<Login />, '/login?next=%2Ftrade%2Fdemo');
+    const user = { uid: 'new-user', email: 'new@example.com', emailVerified: false };
+    await act(async () => mock.listener!(user)); await act(async () => mock.listener!(user));
+    expect(mock.refreshUser).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Resend verification email' })).toBeVisible();
+    expect(screen.getByText('Log in to open your free demo account.')).toBeVisible();
   });
 });
 

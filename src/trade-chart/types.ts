@@ -16,10 +16,10 @@ export type MarketGroup = "Forex" | "Stocks" | "Indices" | "Commodities" | "Cryp
 export const MARKET_GROUPS: readonly MarketGroup[] = ["Forex", "Stocks", "Indices", "Commodities", "Crypto", "Tokens"];
 
 /** Where a market's bars come from. */
-export type Provider = "kraken" | "ecb" | "hyperliquid" | "coinbase" | "gecko";
+export type Provider = "kraken" | "cross" | "ecb" | "hyperliquid" | "gecko";
 
 export interface Market {
-  /** Stable id used in links and saved drawings, e.g. "HL:xyz:NVDA", "CB:BTC-USD", "FX:EURUSD". */
+  /** Stable id used in links and saved drawings, e.g. "HL:xyz:NVDA", "HL:BTC", "FX:EURUSD". */
   id: string;
   provider: Provider;
   /** The provider's own name for the market. */
@@ -45,7 +45,7 @@ export interface Market {
 }
 
 /** Horizontal level drawn from the trader's own account (entry, stop, target, waiting order). */
-export interface PriceLine { id: string; price: number; label: string; tone: "entry" | "stop" | "target" | "order" }
+export interface PriceLine { id: string; price: number; label: string; tone: "entry" | "stop" | "target" | "order"; /** The trader may drag it to a new price. */ drag?: boolean }
 
 export type ChartType = "candles" | "hollow" | "bars" | "line" | "area" | "heikin";
 export const CHART_TYPES: readonly { id: ChartType; label: string }[] = [

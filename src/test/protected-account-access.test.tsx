@@ -24,7 +24,7 @@ describe('authenticated customer and private Funded access', () => {
     render(tree(false, '/account'));
     expect(screen.getByRole('heading', { name: 'Welcome, customer' })).toBeVisible();
     expect(screen.getByText('customer@example.invalid')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Purchases and trading are paused' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Purchases and funded trading are paused' })).toBeVisible();
     expect(mock.access).not.toHaveBeenCalled();
   });
   it.each([null, user('unverified', false)])('sends missing or unverified identities to login with a return path', (identity) => {
@@ -32,6 +32,12 @@ describe('authenticated customer and private Funded access', () => {
     expect(screen.getByText('Login screen')).toBeVisible();
     expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Faccount');
     expect(mock.access).not.toHaveBeenCalled();
+  });
+  it('sends a first visitor of the demo to sign-up, and someone who had a demo here to login', () => {
+    const demo = () => render(<MemoryRouter initialEntries={['/trade/demo']}><Where /><Routes><Route path="/trade/demo" element={<ProtectedRoute accountOnly welcomeNew><p>Demo</p></ProtectedRoute>} /><Route path="*" element={null} /></Routes></MemoryRouter>);
+    mock.user = null; demo(); expect(screen.getByTestId('location')).toHaveTextContent('/signup?next=%2Ftrade%2Fdemo'); cleanup();
+    localStorage.setItem('fynx-demo:someone', '{}'); demo(); expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Ftrade%2Fdemo'); cleanup(); localStorage.clear();
+    mock.user = user('customer'); demo(); expect(screen.getByText('Demo')).toBeVisible(); expect(mock.access).not.toHaveBeenCalled();
   });
   it('redirects authenticated customers to their account when private access is denied', async () => {
     mock.access.mockRejectedValue(Object.assign(new Error('Private access only'), { code: 'functions/permission-denied' }));

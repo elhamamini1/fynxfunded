@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyTrade, bar, bucketStart, formatPrice, group, mergeBars, priceDigits, tidy } from "@/trade-chart/bars";
 import { cleanDrawings, hitDistance, indexToTime, loadDrawings, measureText, positionFigures, saveDrawings, timeToIndex } from "@/trade-chart/drawings";
-import { loadBars, loadCoinbase, loadHyperliquid, searchTokens, subscribe } from "@/trade-chart/feeds";
+import { loadBars, loadHyperliquid, searchTokens, subscribe } from "@/trade-chart/feeds";
 import { bollinger, cleanIndicators, ema, heikinAshi, macd, rsi, sma, supertrend, vwap } from "@/trade-chart/indicators";
 import { FOREX_MARKETS, hyperliquidMarket, marketFromId, rememberToken, searchMarkets, STARTER_MARKETS, tokenMarket } from "@/trade-chart/markets";
 import { readPrefs, usableTimeframe } from "@/trade-chart/prefs";
@@ -60,7 +60,7 @@ describe("indicators", () => {
     expect(vwap([c(0, 1, 1, 1, 1, 0)])).toEqual([null]);
   });
   it("repairs saved settings", () => {
-    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#f5b942" }]);
+    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#4c8dff" }]);
     expect(cleanIndicators("x")).toBeNull();
   });
 });
@@ -88,10 +88,10 @@ describe("drawings", () => {
   });
   it("saves per market and ignores damaged data", () => {
     const line: Drawing = { id: "a", tool: "hline", points: [{ t: 1, p: 2 }], color: "#ffffff", width: 2 };
-    saveDrawings("CB:BTC-USD", [line]);
-    expect(loadDrawings("CB:BTC-USD")).toEqual([line]); expect(loadDrawings("CB:ETH-USD")).toEqual([]);
-    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#f5b942", width: 6 }]);
-    saveDrawings("CB:BTC-USD", []); expect(localStorage.getItem("fynx-chart-drawings:CB:BTC-USD")).toBeNull();
+    saveDrawings("HL:BTC", [line]);
+    expect(loadDrawings("HL:BTC")).toEqual([line]); expect(loadDrawings("HL:ETH")).toEqual([]);
+    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#4c8dff", width: 6 }]);
+    saveDrawings("HL:BTC", []); expect(localStorage.getItem("fynx-chart-drawings:HL:BTC")).toBeNull();
   });
 });
 
@@ -99,17 +99,23 @@ describe("markets", () => {
   it("opens markets from links and refuses malformed ids", () => {
     expect(FOREX_MARKETS).toHaveLength(45);
     expect(marketFromId("FX:EURUSD")).toMatchObject({ provider: "kraken", closeOnly: false });
-    expect(marketFromId("FX:GBPJPY")).toMatchObject({ provider: "ecb", closeOnly: true, timeframes: ["1D", "1W"] });
+    expect(marketFromId("FX:GBPJPY")).toMatchObject({ provider: "cross" });
+    expect(marketFromId("FX:GBPJPY")!.timeframes).toContain("1m");
+    expect(marketFromId("FX:USDZAR")).toMatchObject({ provider: "ecb", closeOnly: true, timeframes: ["1D", "1W"] });
+    // The picker and the help text say how many pairs only have daily history.
+    expect(FOREX_MARKETS.filter(m => m.provider === "ecb")).toHaveLength(24);
     expect(marketFromId("HL:xyz:NVDA")).toMatchObject({ symbol: "NVDA", name: "Nvidia", group: "Stocks" });
     expect(marketFromId("HL:xyz:GOLD")).toMatchObject({ group: "Commodities" });
-    for (const bad of ["", null, "CB:BTC/../x", "HL:a b", "DEX:solana", "DEX:sol/ana:aaaaaaaaaaaa", "FX:AAAAAA", "x"]) expect(marketFromId(bad)).toBeNull();
+    for (const bad of ["", null, "CB:BTC/../x", "CB:BTC-EUR", "HL:a b", "DEX:solana", "DEX:sol/ana:aaaaaaaaaaaa", "FX:AAAAAA", "x"]) expect(marketFromId(bad)).toBeNull();
+    // Old links and saved lists with Coinbase ids open the same coin on Hyperliquid.
+    expect(marketFromId("CB:BTC-USD")).toMatchObject({ id: "HL:BTC", provider: "hyperliquid", symbol: "BTC/USD", name: "Bitcoin" });
     const pool = tokenMarket("solana", "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9", "Bonk / SOL");
     rememberToken(pool); expect(marketFromId(pool.id)?.symbol).toBe("Bonk / SOL");
   });
   it("finds markets by name, ticker and nickname", () => {
     const all = [...FOREX_MARKETS, ...STARTER_MARKETS], first = (q: string) => searchMarkets(all, q)[0]?.id;
     expect(first("nvidia")).toBe("HL:xyz:NVDA"); expect(first("xauusd")).toBe("HL:xyz:GOLD"); expect(first("nasdaq")).toBe("HL:xyz:XYZ100");
-    expect(first("eur/usd")).toBe("FX:EURUSD"); expect(first("bitcoin")).toBe("CB:BTC-USD"); expect(searchMarkets(all, "zzzz")).toEqual([]);
+    expect(first("eur/usd")).toBe("FX:EURUSD"); expect(first("bitcoin")).toBe("HL:BTC"); expect(first("btcusd")).toBe("HL:BTC"); expect(searchMarkets(all, "zzzz")).toEqual([]);
   });
   it("works out the 24-hour change", () => { expect(hyperliquidMarket("BTC", { price: 110, prev: 100 }).change).toBeCloseTo(10); });
   it("uses the closest timeframe a market has", () => {
@@ -120,14 +126,6 @@ describe("markets", () => {
 
 describe("price sources", () => {
   const now = () => 1_800_000_000_000;
-  it("reads Coinbase bars in its own column order and builds 4-hour bars from whole hours", async () => {
-    const fetcher = vi.fn(async (url: string) => reply(new URL(url).searchParams.get("granularity") === "60" ? [[120, 1, 9, 2, 8, 5], [60, 1, 4, 3, 2, 5]] : []));
-    const page = await loadBars(marketFromId("CB:BTC-USD")!, "1m", null, { fetcher, now });
-    expect(page.bars).toEqual([c(60, 3, 4, 1, 2, 5), c(120, 2, 9, 1, 8, 5)]); expect(fetcher).toHaveBeenCalledTimes(3);
-    const hours = Array.from({ length: 6 }, (_, i) => [14_400 + 7200 + i * 3600, 1, 2, 1, 2, 1]);
-    const four = await loadBars(marketFromId("CB:BTC-USD")!, "4H", null, { fetcher: async () => reply(hours), now });
-    expect(four.bars.map(b => [b.t, b.v])).toEqual([[28_800, 4]]); // the half bar at the start is left out
-  });
   it("reads Kraken, Hyperliquid, GeckoTerminal and ECB replies", async () => {
     const k = await loadBars(marketFromId("FX:EURUSD")!, "1D", null, { now, fetcher: async () => reply({ error: [], result: { ZEURZUSD: [[60, "1.1", "1.2", "1.0", "1.15", "1.1", "9", 3]], last: 1 } }) });
     expect(k).toEqual({ bars: [c(60, 1.1, 1.2, 1, 1.15, 9)], more: false });
@@ -139,14 +137,12 @@ describe("price sources", () => {
     expect(urls[0]).toContain("symbols=CNY"); expect(e.bars.map(b => [b.o, b.h, b.l, b.c])).toEqual([[6.7, 6.7, 6.7, 6.7], [6.8, 6.8, 6.8, 6.8]]);
   });
   it("explains failures in plain words", async () => {
-    await expect(loadBars(marketFromId("CB:BTC-USD")!, "1m", null, { now, fetcher: async () => reply({}, 429) })).rejects.toThrow(/busy/);
-    await expect(loadBars(marketFromId("CB:BTC-USD")!, "1m", null, { now, fetcher: async () => { throw new TypeError("x"); } })).rejects.toThrow(/connection/);
+    await expect(loadBars(marketFromId("HL:BTC")!, "1m", null, { now, fetcher: async () => reply({}, 429) })).rejects.toThrow(/busy/);
+    await expect(loadBars(marketFromId("HL:BTC")!, "1m", null, { now, fetcher: async () => { throw new TypeError("x"); } })).rejects.toThrow(/connection/);
   });
   it("builds the live lists and leaves out closed markets", async () => {
     const hl = await loadHyperliquid({ fetcher: async (_u, init) => reply(JSON.parse(String(init!.body)).dex ? [{ universe: [{ name: "xyz:TSLA" }, { name: "xyz:OLD", isDelisted: true }] }, [{ midPx: "50", prevDayPx: "40", dayNtlVlm: "9" }, {}]] : [{ universe: [{ name: "BTC" }] }, [{ markPx: "5" }]]) });
     expect(hl.map(m => [m.id, m.price, m.change])).toEqual([["HL:xyz:TSLA", 50, 25], ["HL:BTC", 5, undefined]]);
-    const cb = await loadCoinbase({ fetcher: async () => reply([{ id: "ETH-USD", quote_currency: "USD", status: "online", quote_increment: "0.01" }, { id: "X-USD", quote_currency: "USD", status: "delisted" }, { id: "A-EUR", quote_currency: "EUR", status: "online" }]) });
-    expect(cb).toHaveLength(1); expect(cb[0]).toMatchObject({ id: "CB:ETH-USD", digits: 2 });
     const t = await searchTokens("x", { fetcher: async () => reply({ data: [{ id: "polygon_pos_0xabcdef123456", attributes: { address: "0xabcdef123456", name: "A / B", base_token_price_usd: "1", reserve_in_usd: "2500000" } }, { id: "bad", attributes: {} }] }) });
     expect(t).toHaveLength(1); expect(t[0]).toMatchObject({ id: "DEX:polygon_pos:0xabcdef123456", name: "Polygon pool · $2.50M liquidity" });
   });
@@ -154,16 +150,16 @@ describe("price sources", () => {
   describe("live prices", () => {
     class Socket { static all: Socket[] = []; sent: any[] = []; readyState = 1; onopen?: () => void; onmessage?: (e: { data: string }) => void; onclose?: () => void; constructor(public url: string) { Socket.all.push(this); } send(s: string) { this.sent.push(JSON.parse(s)); } close() { this.readyState = 3; this.onclose?.(); } say(d: unknown) { this.onmessage?.({ data: JSON.stringify(d) }); } }
     beforeEach(() => { vi.useFakeTimers(); Socket.all = []; }); afterEach(() => vi.useRealTimers());
-    const start = (id: string, fetcher = vi.fn(async () => reply([]))) => { const h = { onBars: vi.fn(), onTrade: vi.fn(), onState: vi.fn() }; return { h, fetcher, stop: subscribe(marketFromId(id)!, "1m", h, { Socket: Socket as never, fetcher }) }; };
-    it("follows Kraken and Hyperliquid bars and Coinbase trades for its own market only", () => {
+    const start = (id: string, fetcher = vi.fn(async () => reply([]))) => { const h = { onBars: vi.fn(), onState: vi.fn() }; return { h, fetcher, stop: subscribe(marketFromId(id)!, "1m", h, { Socket: Socket as never, fetcher }) }; };
+    it("follows Kraken and Hyperliquid bars for its own market only", () => {
       const k = start("FX:EURUSD"), s = Socket.all[0]; s.onopen!(); expect(s.sent[0].params).toMatchObject({ channel: "ohlc", symbol: ["EUR/USD"], interval: 1 });
       s.say({ channel: "ohlc", data: [{ symbol: "EUR/USD", open: 1, high: 2, low: 1, close: 2, volume: 3, interval_begin: "1970-01-01T00:01:00Z" }] }); expect(k.h.onBars).toHaveBeenCalledWith([c(60, 1, 2, 1, 2, 3)]);
       s.say({ channel: "ohlc", data: [{ symbol: "GBP/USD", open: 1, high: 2, low: 1, close: 2, volume: 3, interval_begin: "1970-01-01T00:01:00Z" }] }); expect(k.h.onBars).toHaveBeenCalledTimes(1); k.stop();
-      const b = start("CB:BTC-USD"), w = Socket.all[1]; w.onopen!(); w.say({ type: "ticker", product_id: "BTC-USD", price: "5", last_size: "2", time: "1970-01-01T00:01:00Z" }); w.say({ type: "ticker", product_id: "ETH-USD", price: "9", time: "1970-01-01T00:01:00Z" });
-      expect(b.h.onTrade.mock.calls).toEqual([[{ price: 5, size: 2, time: 60 }]]); expect(b.h.onState).toHaveBeenLastCalledWith("live"); b.stop();
+      const b = start("HL:BTC"), w = Socket.all[1], bar = { t: 60_000, o: "1", h: "2", l: "1", c: "2", v: "3", i: "1m" }; w.onopen!(); w.say({ channel: "candle", data: { ...bar, s: "BTC" } }); w.say({ channel: "candle", data: { ...bar, s: "ETH" } });
+      expect(b.h.onBars.mock.calls).toEqual([[[c(60, 1, 2, 1, 2, 3)]]]); expect(b.h.onState).toHaveBeenLastCalledWith("live"); b.stop();
     });
     it("reconnects, fills the gap and stops for good when closed", async () => {
-      const x = start("CB:BTC-USD", vi.fn(async () => reply([[60, 1, 2, 1, 2, 1]]))); Socket.all[0].onopen!(); Socket.all[0].close();
+      const x = start("HL:BTC", vi.fn(async () => reply([{ t: 60_000, o: 1, h: 2, l: 1, c: 2, v: 1 }]))); Socket.all[0].onopen!(); Socket.all[0].close();
       expect(x.h.onState).toHaveBeenLastCalledWith("retrying"); await vi.advanceTimersByTimeAsync(2100); expect(Socket.all).toHaveLength(2);
       Socket.all[1].onopen!(); await vi.advanceTimersByTimeAsync(10); expect(x.h.onBars).toHaveBeenCalledTimes(1);
       x.stop(); await vi.advanceTimersByTimeAsync(60_000); expect(Socket.all).toHaveLength(2);

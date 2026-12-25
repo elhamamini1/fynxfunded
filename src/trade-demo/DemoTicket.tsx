@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "@/trade-chart/bars";
 import type { Market } from "@/trade-chart/types";
 import type { DemoDesk } from "./desk";
-import { startLots } from "./specs";
+import { roundTo, startLots } from "./specs";
 import { lotsForRisk, orderPrices, parseAmount, resultAt, stepLots, type StopUnit, type TicketInput } from "./ticket";
 import { errorText, money, signed } from "./format";
 import { toast } from "./notify";
@@ -67,5 +67,15 @@ export default function DemoTicket({ desk, market, balance, freeMargin, disabled
     </dl>
     <div className="grid grid-cols-2 gap-2">{(["sell", "buy"] as const).map(side => <button key={side} type="button" disabled={!ready || disabled || !!busy} onClick={() => void send(side)} className={cn("rounded-lg py-3 font-semibold text-white transition active:scale-[.98] disabled:opacity-40", side === "sell" ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700")}>{side === "sell" ? "Sell" : "Buy"}{type === "market" ? "" : ` ${type}`}<span className="block font-mono text-xs font-normal tabular-nums">{q ? formatPrice(type === "market" ? (side === "sell" ? q.quote.bid : q.quote.ask) : input.price ?? NaN, digits) : "Waiting for a price"}</span></button>)}</div>
     <p className="text-[11px] leading-relaxed text-muted-foreground">Demo money. The spread and leverage are typical examples, not the terms of a funded account.</p>
+    <PriceAlerts desk={desk} market={market} digits={digits} />
   </div>;
+}
+
+/** Tells the trader when a price is reached, without opening a trade. */
+function PriceAlerts({ desk, market, digits }: { desk: DemoDesk; market: Market; digits: number }) {
+  const [text, setText] = useState(""), mine = (desk.view.save?.alerts ?? []).filter(a => a.marketId === market.id);
+  const add = () => { const p = parseAmount(text); if (!p) { toast.error("Type the price you want to hear about."); return; } try { desk.addAlert(market, roundTo(p, digits)); setText(""); toast.success(`You will hear when ${market.symbol} reaches ${formatPrice(p, digits)}.`); } catch (e) { toast.error(errorText(e)); } };
+  return <section aria-label="Price alerts" className="border-t pt-4"><form className="flex gap-2" onSubmit={e => { e.preventDefault(); add(); }}><input inputMode="decimal" aria-label="Alert me at this price" placeholder="Alert me at price" value={text} onChange={e => setText(e.target.value)} className={cn(field, "min-w-0 flex-1")} /><button type="submit" className="shrink-0 rounded-md border px-4 text-sm font-medium hover:bg-secondary">Set alert</button></form>
+    {mine.length > 0 && <ul className="mt-2 divide-y text-sm">{mine.map(a => <li key={a.id} className="flex items-center justify-between py-1.5"><span className="font-mono tabular-nums">{a.above ? "Up to" : "Down to"} {formatPrice(a.price, digits)}</span><button type="button" className="px-2 py-1.5 text-xs underline underline-offset-2" onClick={() => desk.removeAlert(a.id)}>Remove</button></li>)}</ul>}
+    <p className="mt-2 text-[11px] text-muted-foreground">Alerts work while this page is open.</p></section>;
 }

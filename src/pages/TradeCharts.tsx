@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTheme } from "next-themes";
+import EcosystemSwitch from "@/components/EcosystemSwitch";
 import ThemeToggle from "@/components/ThemeToggle";
 import TradeMark from "@/components/TradeMark";
 import FynxChart from "@/trade-chart/FynxChart";
@@ -19,7 +20,7 @@ export default function TradeCharts() {
     <header className="flex shrink-0 items-center justify-between gap-3 border-b bg-card px-3 py-2">
       <TradeMark name="Charts" />
       <h1 className="sr-only">{market.symbol} live chart</h1>
-      <div className="flex items-center gap-1"><Link to="/trade/demo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">Trade on demo</Link><ThemeToggle /></div>
+      <div className="flex items-center gap-1"><Link to="/trade/demo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">Trade on demo</Link><ThemeToggle /><EcosystemSwitch align="right" /></div>
     </header>
     <main className="relative min-h-0 flex-1 bg-card">{live ? <FynxChart market={market} onMarket={choose} dark={resolvedTheme !== "light"} /> : <LiveGate onAllow={() => allow(true)} />}</main>
     <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-t bg-card px-3 py-1 text-[11px] text-muted-foreground"><span title={`Prices from ${PRICE_SOURCES}`}>View only. Prices can differ from your broker and are not advice.</span>{live && <button type="button" className="py-1 underline" onClick={() => allow(false)}>Turn off live prices</button>}</footer>

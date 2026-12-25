@@ -135,7 +135,7 @@ export interface LiveHandlers {
 export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedDeps = {}): () => void {
   const Socket = deps.Socket ?? (typeof WebSocket === "undefined" ? undefined : WebSocket), sec = TF_SECONDS[tf];
   let stopped = false, ws: WebSocket | null = null, tries = 0, lastMessage = 0, busy = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined, poll: ReturnType<typeof setInterval> | undefined, everLive = false;
   const now = () => (deps.now ?? Date.now)();
 
   const refill = async () => {
@@ -175,7 +175,7 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
 
   const open = () => {
     if (stopped) return;
-    h.onState(tries ? "retrying" : "connecting");
+    if (!poll) h.onState(tries ? "retrying" : "connecting");
     let s: WebSocket;
     try { s = new Socket(url); } catch { again(); return; }
     ws = s; lastMessage = now();
@@ -186,7 +186,7 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
       let d: any; try { d = JSON.parse(e.data as string); } catch { return; }
       // Quiet markets send no bars for a while: an accepted subscription already counts as live.
       const accepted = d?.channel === "subscriptionResponse" || (d?.method === "subscribe" && d.success === true) || d?.channel === "candle" || d?.channel === "ohlc";
-      if (accepted) { tries = 0; h.onState("live"); }
+      if (accepted) { tries = 0; everLive = true; clearInterval(poll); poll = undefined; h.onState("live"); }
       read(d);
     };
     s.onclose = () => { if (ws === s) { ws = null; again(); } };
@@ -194,7 +194,10 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
   };
   const again = () => {
     if (stopped) return;
-    h.onState("retrying"); tries++;
+    tries++;
+    // Some networks block the live line: after two failed tries, ask for new bars every 15 seconds instead and keep trying in the background.
+    if (!poll && tries >= (everLive ? 3 : 2)) { poll = setInterval(() => { if (typeof document === "undefined" || document.visibilityState === "visible") void refill(); }, 15_000); void refill(); }
+    h.onState(poll ? "polling" : "retrying");
     clearTimeout(retry); retry = setTimeout(open, Math.min(30_000, 1000 * 2 ** Math.min(tries, 5)));
   };
   const beat = setInterval(() => {
@@ -207,7 +210,7 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", back);
   open();
   return () => {
-    stopped = true; clearInterval(beat); clearTimeout(retry);
+    stopped = true; clearInterval(beat); clearInterval(poll); clearTimeout(retry);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", back);
     const s = ws; ws = null; try { s?.close(); } catch { /* already closed */ }
   };
@@ -215,11 +218,19 @@ export function subscribe(m: Market, tf: Timeframe, h: LiveHandlers, deps: FeedD
 
 /* ---- prices right now ---- */
 
-export interface Rates { time: number; /** Kraken bid and offer. */ pairs: Record<string, [number, number]> }
+export interface Rates { time: number; /** Kraken bid and offer. */ pairs: Record<string, [number, number]>; /** Prices at midnight UTC. */ open?: Record<string, number> }
 export async function loadRates(deps: FeedDeps = {}): Promise<Rates> {
   const d = await json(`${PRICES}?src=fx`, deps);
   if (!d || typeof d.pairs !== "object" || !Number.isFinite(d.time)) throw new FeedError("The price source did not answer. Try again.");
   return d;
+}
+export interface Headline { id: string; title: string; source: string; time: number; url: string }
+export const NEWS_TOPICS = [["all", "Top"], ["forex", "Forex"], ["stocks", "Stocks"], ["commodities", "Commodities"], ["crypto", "Crypto"], ["macro", "Economy"]] as const;
+export type NewsTopic = (typeof NEWS_TOPICS)[number][0];
+/** Newest headlines of the FYNX News newsroom. Links always lead to fynxnews.com. */
+export async function loadNews(topic: NewsTopic, deps: FeedDeps = {}): Promise<Headline[]> {
+  const d = await json(`${PRICES}?src=news&topic=${topic}`, deps);
+  return (Array.isArray(d?.items) ? d.items : []).filter((i: any) => typeof i?.title === "string" && typeof i.source === "string" && Number.isFinite(i.time) && /^https:\/\/fynxnews\.com\//.test(i.url));
 }
 /** Middle prices of every Hyperliquid contract, by its own name. */
 export async function loadMids(deps: FeedDeps = {}): Promise<Record<string, number>> {

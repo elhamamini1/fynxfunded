@@ -10,7 +10,8 @@ import { DEMO_SIZES, validPlan, type DemoMarket, type DemoPlan } from "./specs";
  * profile rules already let a user write their own document. A demo balance is
  * worth nothing and is never read by challenges, payouts or funded accounts.
  */
-export interface DemoSave { v: 1; plan: DemoPlan; state: AccountState; /** Contracts of traded and watched markets, by engine symbol. */ markets: Record<string, DemoMarket>; watch: string[]; updatedAt: number; /** Until when stops and limits were checked. */ checkedAt: number }
+export interface PriceAlert { id: string; marketId: string; price: number; /** Tell when the price is at or above (true), or at or below (false). */ above: boolean }
+export interface DemoSave { v: 1; plan: DemoPlan; state: AccountState; /** Contracts of traded and watched markets, by engine symbol. */ markets: Record<string, DemoMarket>; watch: string[]; /** Prices the trader wants to hear about. */ alerts?: PriceAlert[]; updatedAt: number; /** Until when stops and limits were checked. */ checkedAt: number }
 
 const KEEP_DEALS = 200, MAX_CHARS = 600_000;
 const key = (uid: string) => `fynx-demo:${uid}`;
@@ -22,7 +23,7 @@ export function parseSave(raw: unknown): DemoSave | null {
     if (!s || s.v !== 1 || !validPlan(s.plan) || !a || !Number.isFinite(a.balance) || !Array.isArray(a.positions) || !Array.isArray(a.orders) || !Array.isArray(a.history) || typeof s.markets !== "object" || !s.markets) return null;
     // A trade whose contract is missing could not be valued: treat the save as damaged.
     if ([...a.positions, ...a.orders].some(p => !s.markets[p.symbol])) return null;
-    return { ...s, watch: Array.isArray(s.watch) ? s.watch.filter(w => typeof w === "string").slice(0, 60) : [], updatedAt: Number(s.updatedAt) || 0, checkedAt: Number(s.checkedAt) || 0 };
+    return { ...s, alerts: Array.isArray(s.alerts) ? s.alerts.filter(x => x && typeof x.id === "string" && typeof x.marketId === "string" && x.price > 0 && typeof x.above === "boolean").slice(0, 20) : [], watch: Array.isArray(s.watch) ? s.watch.filter(w => typeof w === "string").slice(0, 60) : [], updatedAt: Number(s.updatedAt) || 0, checkedAt: Number(s.checkedAt) || 0 };
   } catch { return null; }
 }
 export const readDevice = (uid: string): DemoSave | null => { try { return parseSave(localStorage.getItem(key(uid))); } catch { return null; } };
@@ -38,4 +39,6 @@ export const profileCopy: CloudCopy = {
   // updateDoc never creates a profile: without one the demo simply stays on this device.
   async write(uid, save) { const text = JSON.stringify(save); if (db && text.length < MAX_CHARS) await updateDoc(doc(db, "users", uid), { fynxDemo: text }); },
 };
+/** The trader asked for an email when challenges open: kept in their own profile, where the owner can find it (users with `fundedInterest`). */
+export async function saveInterest(uid: string, size: number, at: number) { if (!db) throw Error("offline"); await updateDoc(doc(db, "users", uid), { fundedInterest: { at: new Date(at).toISOString(), size } }); }
 export { DEMO_SIZES };

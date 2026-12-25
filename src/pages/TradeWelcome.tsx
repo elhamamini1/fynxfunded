@@ -5,11 +5,13 @@ import EcosystemSwitch from "@/components/EcosystemSwitch";
 import ThemeToggle from "@/components/ThemeToggle";
 import TradeMark from "@/components/TradeMark";
 import { marketingPlans } from "@/lib/challengeConfig";
+import { ALL_PRODUCTS, ECOSYSTEM, FYNX_NEWS } from "@/lib/ecosystem";
 import { cn } from "@/lib/utils";
 import { forexMarketOpen } from "@/trade-access/instruments";
 import { TRADING_CENTRES, centreStatus, formatMinutes } from "@/trade-access/sessions";
 import { formatPrice, priceDigits } from "@/trade-chart/bars";
 import { FOREX_MARKETS, searchMarkets, STARTER_MARKETS } from "@/trade-chart/markets";
+import { ago, useNews } from "@/trade-demo/NewsPanel";
 import { DEMO_LEVERAGE, DEMO_SIZES } from "@/trade-demo/specs";
 import type { MarketGroup } from "@/trade-chart/types";
 
@@ -23,7 +25,7 @@ const PARTNER_MAIL = "mailto:support@fynxfunded.com?subject=FYNX%20Trade%20partn
 const chart = (id: string) => `${CHARTS}?m=${encodeURIComponent(id)}`;
 const range = (sizes: number[]) => `$${Math.min(...sizes) / 1000}K to $${Math.max(...sizes) / 1000}K`;
 const TRADED_PAIRS = FOREX_MARKETS.filter(m => !m.closeOnly).length;
-const nav = [["Demo account", "#demo"], ["Platform", "#platform"], ["Markets", "#markets"], ["Partners", "#partners"], ["FAQ", "#faq"]] as const;
+const nav = [["Demo account", "#demo"], ["Platform", "#platform"], ["Markets", "#markets"], ["All of FYNX", "#fynx"], ["FAQ", "#faq"]] as const;
 const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const primary = `inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 ${ring}`;
 const ghost = `inline-flex items-center justify-center gap-2 rounded-md border border-border px-6 py-3.5 text-sm font-medium transition-colors hover:bg-secondary ${ring}`;
@@ -51,12 +53,13 @@ export default function TradeWelcome() {
     <a href="#trade-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to main content</a>
     <header className="glass sticky top-0 z-50 border-b">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-3"><TradeMark /><EcosystemSwitch /></div>
+        <TradeMark />
         <nav className="hidden items-center gap-6 lg:flex" aria-label="FYNX Trade">{nav.map(([text, href]) => <a key={href} href={href} className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">{text}</a>)}</nav>
         <div className="flex items-center gap-1 sm:gap-2">
           <Link to={`/login?next=${encodeURIComponent(DEMO)}`} className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-secondary lg:block">Log in</Link>
           <span className="hidden sm:block"><ThemeToggle /></span>
           <Link to={DEMO} className={cn(primary, "px-4 py-2.5")}>Free demo</Link>
+          <EcosystemSwitch align="right" />
           <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={menu ? "Close menu" : "Open menu"} className="p-2 lg:hidden">{menu ? <X size={22} /> : <Menu size={22} />}</button>
         </div>
       </div>
@@ -97,6 +100,10 @@ export default function TradeWelcome() {
             ["Drag your stop and target", "Move the lines with your finger or mouse. The order changes when you let go."],
             ["Think in dollars", "Type how much you are willing to lose. The terminal finds the stop price for you."],
             ["Read the market your way", "14 drawing tools, 11 indicators, 8 timeframes and a replay that plays past bars one by one."],
+            ["See what is moving", "Lists of forex, stocks, indices, commodities and crypto with today's biggest moves up and down."],
+            ["News next to your trade", "Headlines for the market you are looking at, from the FYNX News newsroom."],
+            ["Hear about a price", "Set an alert and drag it on the chart. You are told when the market gets there."],
+            ["Know when you are ready", "Your demo trades are measured against the real challenge rules, line by line."],
           ].map(([t, d]) => <div key={t} className="border-t pt-5"><dt className="font-semibold">{t}</dt><dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{d}</dd></div>)}</dl>
         </div>
       </section>
@@ -107,6 +114,15 @@ export default function TradeWelcome() {
         <div className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:py-28">
           <h2 id="engine-title" className={h2}>Your limits are watched on every price.</h2>
           <ul className="divide-y border-y">{["Orders that would break a rule are refused before they open: wrong side for a stop, not enough margin, a price that is too old.", "Stops, targets and waiting orders are filled by the FYNX engine at its own bid and ask.", "The daily loss limit restarts at 22:00 UTC from your balance. Reaching a limit closes every trade."].map(t => <li key={t} className="flex gap-4 py-5 leading-relaxed"><Check size={18} className="mt-1 shrink-0" aria-hidden="true" />{t}</li>)}</ul>
+        </div>
+      </section>
+
+      <Headlines />
+
+      <section id="fynx" className="scroll-mt-20 border-b" aria-labelledby="fynx-title">
+        <div className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:py-28">
+          <div><h2 id="fynx-title" className={h2}>One FYNX, connected.</h2><p className="mt-5 max-w-md leading-relaxed text-muted-foreground">Read the news, trade the chart, review it in your journal and prove it in a challenge. Every FYNX platform is one tap away from the others.</p><a href={ALL_PRODUCTS} className={cn(ghost, "mt-8")}>All FYNX products</a></div>
+          <ul className="border-t" data-testid="fynx-platforms">{ECOSYSTEM.map(p => { const cls = cn("flex items-center justify-between gap-6 border-b py-4 hover:bg-secondary/50", ring), body = <><span><span className="block font-semibold">{p.name}</span><span className="block text-sm text-muted-foreground">{p.text}</span></span>{p.id === "trade" ? <span className="text-xs text-muted-foreground">You are here</span> : <ArrowUpRight size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />}</>; return <li key={p.id}>{p.href.startsWith("/") ? <Link to={p.href} className={cls}>{body}</Link> : <a href={p.href} className={cls}>{body}</a>}</li>; })}</ul>
         </div>
       </section>
 
@@ -129,7 +145,7 @@ export default function TradeWelcome() {
         <div><TradeMark /><p className="mt-4 max-w-xs text-sm text-muted-foreground">The web trading platform of the FYNX ecosystem.</p></div>
         {([
           ["Trade", [["Demo account", DEMO], ["Live charts", CHARTS], ["Funded terminal", FUNDED], ["Lot size calculator", "/rules#position-size"]]],
-          ["FYNX", [["FYNX Funded", "/"], ["Challenges", "/challenges"], ["FYNX Finance World", "https://www.fynxfinanceworld.com"], ["Support", "mailto:support@fynxfunded.com"]]],
+          ["FYNX", [...ECOSYSTEM.filter(p => p.id !== "trade").map(p => [p.name, p.href] as [string, string]), ["Support", "mailto:support@fynxfunded.com"]]],
           ["Legal", [["Terms of Service", "/terms"], ["Privacy Policy", "/privacy"], ["Risk Disclosure", "/risk-disclosure"], ["Refund Policy", "/refund-policy"]]],
         ] as [string, string[][]][]).map(([head, links]) => <div key={head}><p className="text-sm font-semibold">{head}</p><ul className="mt-4 space-y-3 text-sm text-muted-foreground">{links.map(([l, to]) => <li key={l}>{/^(https?:|mailto:)/.test(to) ? <a href={to} className="hover:text-foreground">{l}</a> : <Link to={to} className="hover:text-foreground">{l}</Link>}</li>)}</ul></div>)}
       </div>
@@ -175,6 +191,16 @@ function Hours() {
     {TRADING_CENTRES.map(c => { const s = now ? centreStatus(c, now) : null; return <li key={c.id} className="border-b px-4 py-4 text-sm odd:border-r sm:px-6 lg:border-b-0 lg:border-r"><span className="flex items-center gap-2 font-medium"><span className={cn("h-2 w-2 rounded-full border border-foreground", s?.open && "bg-foreground")} aria-hidden="true" />{c.city}</span><span className="mt-1 block text-xs text-muted-foreground">{s ? <><span className="font-mono">{s.localTime}</span> · {s.open ? `closes in ${formatMinutes(s.minutesToChange!)}` : s.minutesToChange !== null ? `opens in ${formatMinutes(s.minutesToChange)}` : "closed"}</> : " "}</span></li>; })}
     <li className="col-span-2 px-4 py-4 text-sm sm:px-6 lg:col-span-1"><span className="font-medium">Forex is {now && forexMarketOpen(now) ? "open" : "closed"}</span><span className="mt-1 block text-xs text-muted-foreground">Crypto and contracts trade 24/7</span></li>
   </ul></section>;
+}
+
+/** Today's stories from FYNX News. The section stays away when they do not load. */
+function Headlines() {
+  const items = useNews("all")?.items.slice(0, 5) ?? [];
+  if (!items.length) return null;
+  return <section className="border-b" aria-labelledby="news-title"><div className="mx-auto grid max-w-7xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:py-28">
+    <div><h2 id="news-title" className={h2}>Today's market news</h2><p className="mt-5 max-w-md text-muted-foreground">From the FYNX News newsroom, next to your chart in the terminal.</p><a href={`${FYNX_NEWS}/news`} className={cn(ghost, "mt-8")}>Open FYNX News</a></div>
+    <ul className="border-t">{items.map(i => <li key={i.id} className="border-b"><a href={i.url} className={cn("block py-4 hover:bg-secondary/50", ring)}><span className="block font-medium leading-snug">{i.title}</span><span className="mt-1 block text-xs text-muted-foreground">{i.source}, {ago(i.time)}</span></a></li>)}</ul>
+  </div></section>;
 }
 
 const GROUPS: { group: MarketGroup; text: string; examples: [string, string][] }[] = [

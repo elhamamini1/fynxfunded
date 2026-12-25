@@ -7,6 +7,7 @@
  *
  *   /api/market?src=fx-bars&pair=EURUSD&interval=15   Kraken bars (its own reply)
  *   /api/market?src=fx                                currency prices now
+ *   /api/market?src=news&topic=forex                 newest headlines of the FYNX News newsroom
  *   /api/market?src=board                             a few headline markets with a 24-hour line
  */
 export const PAIRS = ["EURUSD", "GBPUSD", "USDCHF", "USDCAD", "AUDUSD", "EURGBP", "EURCHF"];
@@ -15,6 +16,9 @@ export const BOARD = [
   ["HL:BTC", "BTC/USD", "Bitcoin", "BTC"], ["HL:ETH", "ETH/USD", "Ethereum", "ETH"], ["HL:xyz:GOLD", "GOLD", "Gold", "xyz:GOLD"], ["HL:xyz:SP500", "US500", "S&P 500", "xyz:SP500"],
   ["HL:xyz:XYZ100", "US100", "US Tech 100", "xyz:XYZ100"], ["HL:xyz:NVDA", "NVDA", "Nvidia", "xyz:NVDA"], ["HL:xyz:TSLA", "TSLA", "Tesla", "xyz:TSLA"], ["HL:xyz:CL", "WTI", "WTI crude oil", "xyz:CL"],
 ];
+export const TOPICS = ["all", "forex", "stocks", "crypto", "commodities", "macro"];
+/** The newsroom feed behind fynxnews.com: headline, publisher and time, linked to its reader page. */
+const NEWSROOM = "https://us-central1-fynx-c7a28.cloudfunctions.net/webMarketFeed", READER = "https://fynxnews.com/news/article";
 const KRAKEN = "https://api.kraken.com/0/public", HL = "https://api.hyperliquid.xyz/info";
 
 async function read(url, init) {
@@ -26,14 +30,28 @@ const ask = body => read(HL, { method: "POST", headers: { "Content-Type": "appli
 const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
 
 export async function fxNow() {
-  const reply = await read(`${KRAKEN}/Ticker?pair=${PAIRS.join(",")}`), pairs = {};
+  const reply = await read(`${KRAKEN}/Ticker?pair=${PAIRS.join(",")}`), pairs = {}, open = {};
   for (const [key, v] of Object.entries(reply?.result ?? {})) {
     // Kraken names some pairs ZEURZUSD: compare without its extra letters.
     const name = PAIRS.find(p => key === p || key === `Z${p.slice(0, 3)}Z${p.slice(3)}`), bid = num(v?.b?.[0]), offer = num(v?.a?.[0]);
-    if (name && bid && offer && offer >= bid) pairs[name] = [bid, offer];
+    if (name && bid && offer && offer >= bid) { pairs[name] = [bid, offer]; const start = num(v?.o); if (start) open[name] = start; }
   }
   if (!Object.keys(pairs).length) throw Error("no source answered");
-  return { time: Date.now(), pairs };
+  return { time: Date.now(), pairs, open };
+}
+
+export async function news(topic) {
+  const d = await read(`${NEWSROOM}?edition=us&category=${topic}`), now = Date.now(), seen = new Set(), items = [];
+  for (const i of Array.isArray(d?.items) ? d.items : []) {
+    const id = String(i?.articleId ?? ""), title = String(i?.title ?? "").replace(/\s+/g, " ").trim(), source = String(i?.source ?? "").trim(), time = Date.parse(i?.publishedAt ?? i?.pubDate);
+    // Very short titles are price pages, not stories.
+    if (!/^[a-f0-9]{64}$/.test(id) || title.length < 28 || !source || !Number.isFinite(time) || time > now + 600_000 || now - time > 4 * 86_400_000 || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    items.push({ id: id.slice(0, 16), title: title.slice(0, 220), source: source.slice(0, 60), time, url: `${READER}?${new URLSearchParams({ id, edition: "us", category: topic })}` });
+  }
+  items.sort((a, b) => b.time - a.time);
+  if (!items.length) throw Error("no stories");
+  return { time: now, topic, items: items.slice(0, 30) };
 }
 
 export async function board() {
@@ -60,6 +78,11 @@ export default async function handler(req, res) {
       return send(200, await read(`${KRAKEN}/OHLC?pair=${pair}&interval=${interval}`), "public, max-age=5, s-maxage=15, stale-while-revalidate=30");
     }
     if (src === "fx") return send(200, await fxNow(), "public, max-age=2, s-maxage=8, stale-while-revalidate=20");
+    if (src === "news") {
+      const topic = q.get("topic") ?? "all";
+      if (!TOPICS.includes(topic)) return send(400, { error: "Unknown topic." }, "no-store");
+      return send(200, await news(topic), "public, max-age=60, s-maxage=300, stale-while-revalidate=1800");
+    }
     if (src === "board") return send(200, await board(), "public, max-age=30, s-maxage=60, stale-while-revalidate=300");
     return send(400, { error: "Unknown source." }, "no-store");
   } catch { return send(502, { error: "The price source did not answer." }, "no-store"); }

@@ -265,4 +265,7 @@ Prioritized, page by page. One to three focused changes per run. Safety: no chan
 - [x] Tests covering public marketing pages render (Index, Challenges, Rules, Payouts): already covered by home-tools, challenge-finder, rule-calculator and how-it-works-payouts tests (checked 2026-11-07)
 - [x] FYNX Trade demo terminal at `/trade/demo` for any FYNX login (`src/trade-demo`: browser engine on public prices, saved to the device and `users/{uid}.fynxDemo`), black and white `/trade` page, `/api/market` price service (2026-12-24). Demo results live in the trader's browser: never use them for challenges or payouts
 - [ ] Prices: get written permission or a paid feed before promoting the demo widely. Coinbase refuses display to visitors (removed 2026-12-24). GeckoTerminal says its free access is not meant for production. No clear permission was found for Kraken or Hyperliquid (owner decision)
-- [ ] Demo: price alerts, one-tap trading settings and a performance chart, like the funded terminal
+- [x] Demo: price alerts, balance line, markets and news pages (2026-12-25)
+- [ ] All FYNX addresses live in `src/lib/ecosystem.ts`; keep it in step with `content/company-products.cjs` in the fynx-web repo
+- [ ] fynxnews.com shows Coinbase prices and copies the Forex Factory calendar: check both sources' terms (owner decision)
+- [ ] `/waitlist` page (WaitlistLanding) saves on the visitor's device only and has no route: connect it to `joinFundedWaitlist` or remove it

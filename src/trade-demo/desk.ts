@@ -9,7 +9,7 @@ import { TF_SECONDS, type Market, type Timeframe } from "@/trade-chart/types";
 import { catchUp, type MissedBars } from "./catchup";
 import { DemoPrices } from "./prices";
 import { demoMarket, demoRules, marketIdOf, quoteOf, specOf, symbolOf, type DemoMarket, type DemoPlan } from "./specs";
-import { isDeviceKey, profileCopy, readDevice, trimmed, writeDevice, type CloudCopy, type DemoSave } from "./storage";
+import { isDeviceKey, profileCopy, readDevice, saveInterest, trimmed, writeDevice, type CloudCopy, type DemoSave, type PriceAlert } from "./storage";
 
 /**
  * One trader's demo account: FYNX's own trading engine (LocalVenue) running in
@@ -39,7 +39,7 @@ export class DemoDesk {
   private eventListeners = new Set<(e: EngineEvent[], away: boolean) => void>();
   view: DeskView = { phase: "loading", save: null, snapshot: null, failing: [], synced: true, version: 0 };
 
-  constructor(readonly uid: string, private deps: FeedDeps & { cloud?: CloudCopy; now?: () => number } = {}) {
+  constructor(readonly uid: string, private deps: FeedDeps & { cloud?: CloudCopy; interest?: typeof saveInterest; now?: () => number } = {}) {
     this.prices = new DemoPrices(() => this.markets(), () => this.onPrices(), deps);
   }
   private now = () => (this.deps.now ?? Date.now)();
@@ -110,6 +110,7 @@ export class DemoDesk {
   markets(): Market[] {
     const map = new Map<string, Market>(this.open);
     for (const id of this.save?.watch ?? WATCH_DEFAULT) { const m = marketFromId(id); if (m && !map.has(id)) map.set(id, m); }
+    for (const a of this.save?.alerts ?? []) { const m = marketFromId(a.marketId); if (m) map.set(m.id, m); }
     for (const p of [...(this.save?.state.positions ?? []), ...(this.save?.state.orders ?? [])]) { const d = this.save!.markets[p.symbol]; if (d) map.set(d.market.id, d.market); }
     return [...map.values()];
   }
@@ -131,7 +132,30 @@ export class DemoDesk {
   marketOf(symbol: string): Market | null { return this.demos.get(symbol)?.market ?? marketFromId(marketIdOf(symbol)); }
   digitsOf(symbol: string): number { return this.demos.get(symbol)?.digits ?? 2; }
 
-  private onPrices() { this.feed(); this.show({}); void this.step(); }
+  /* ---------------------------------------------------------------- price alerts */
+
+  private alertListeners = new Set<(a: PriceAlert, m: Market) => void>();
+  onAlert(l: (a: PriceAlert, m: Market) => void) { this.alertListeners.add(l); return () => { this.alertListeners.delete(l); }; }
+  private setAlerts(alerts: PriceAlert[]) { if (!this.save) return; this.save = { ...this.save, alerts, updatedAt: this.now() }; writeDevice(this.uid, this.save); this.syncSoon(); this.show({}); }
+  addAlert(m: Market, price: number) {
+    const now = this.prices.book.get(m.id)?.price, all = this.save?.alerts ?? [];
+    if (!now) throw new EngineError("no_quote", `No price for ${m.symbol} right now. Try again in a moment.`);
+    if (all.length >= 20) throw new EngineError("bad_alert", "You can have 20 price alerts. Remove one first.");
+    if (price === now) throw new EngineError("bad_alert", "That is the price right now. Choose a higher or lower one.");
+    this.setAlerts([...all, { id: newId("al"), marketId: m.id, price, above: price > now }]);
+  }
+  moveAlert(id: string, price: number) { const a = this.save?.alerts?.find(x => x.id === id), now = a && this.prices.book.get(a.marketId)?.price; if (!a || !now) return false; this.setAlerts(this.save!.alerts!.map(x => (x.id === id ? { ...x, price, above: price > now } : x))); return true; }
+  removeAlert(id: string) { this.setAlerts((this.save?.alerts ?? []).filter(a => a.id !== id)); }
+  private ring() {
+    const hit = (this.save?.alerts ?? []).filter(a => { const p = this.prices.book.get(a.marketId); return !!p && this.now() - p.time < MAX_PRICE_AGE_MS && (a.above ? p.price >= a.price : p.price <= a.price); });
+    if (!hit.length) return;
+    this.setAlerts(this.save!.alerts!.filter(a => !hit.includes(a)));
+    for (const a of hit) { const m = marketFromId(a.marketId); if (m) this.alertListeners.forEach(l => l(a, m)); }
+  }
+  /** The trader wants an email when real challenges open. */
+  tellMeWhenOpen() { return (this.deps.interest ?? saveInterest)(this.uid, this.save?.plan.size ?? 0, this.now()); }
+
+  private onPrices() { this.feed(); this.ring(); this.show({}); void this.step(); }
   private feed() {
     if (!this.push) return;
     // All currency pairs are always in the book: profits in yen, pounds… are turned into dollars with them.

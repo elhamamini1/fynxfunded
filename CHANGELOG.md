@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-25 04:30 UTC — FYNX Trade: Markets and News pages, price alerts, and every FYNX platform connected
+
+- The top of the terminal is just the words FYNX Trade: no logo. Equity, open profit and free margin always fit on a phone.
+- New Markets page: my list, biggest movers, forex, stocks, indices, commodities and crypto, each with price and change. Tap the star to keep a market. Lists refresh every minute.
+- New News page: headlines for the market on the chart, from the FYNX News newsroom (refreshed every 5 minutes), with links to the calendar, journal, calculators and lessons on fynxnews.com.
+- History: balance line, results by market, download as a spreadsheet, link to the FYNX Journal. On phones it sits inside Trades.
+- Price alerts: set one from the order panel and drag it on the chart. They work while the page is open.
+- Account: "Ready for a real challenge?" holds closed demo trades against the phase 1 rules. A guide only; it never opens or passes a challenge.
+- "Email me when challenges open" saves the wish in the trader's own profile. To get the list: Firebase console, Firestore, collection `users`, filter `fundedInterest` exists. Nothing is sent automatically.
+- One menu and one list for all FYNX platforms (`src/lib/ecosystem.ts`): Trade, Funded, Journal, App, News, Terminal, Data, API, Enterprise. Used by the menu, both footers, the landing page and the demo. Old links in the dashboard resources now go to fynxnews.com.
+- Fixed: when a network blocks Kraken's live line, forex charts said "Reconnecting" forever. They now ask for new bars every 15 seconds and go back to live when possible.
+- Not used: the economic calendar data of fynxnews.com is linked, not copied, because its source (Forex Factory) may not allow it.
+
 ## 2026-12-24 17:30 UTC — FYNX Trade: free demo trading on every market, black and white landing page, EUR/USD chart fixed
 
 - Demo trading is open to everyone with a free FYNX login: https://www.fynxfunded.com/trade/demo. Pick $5K to $200K of demo money, then practice freely or with the limits of phase 1 of the 2-phase challenge.

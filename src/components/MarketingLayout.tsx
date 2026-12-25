@@ -5,6 +5,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import LanguageSelector from "@/components/LanguageSelector";
 import EcosystemSwitch from "@/components/EcosystemSwitch";
 import { useI18n } from "@/lib/i18n";
+import { ECOSYSTEM } from "@/lib/ecosystem";
 
 const navLinks = [
   { key: "nav.home", to: "/" },
@@ -119,7 +120,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       {/* Footer */}
       <footer className="border-t border-border">
         <div className="max-w-7xl mx-auto px-6 py-16">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8 mb-12">
             <div>
               <h2 className="text-sm font-semibold mb-4">{t("footer.product")}</h2>
               <div className="space-y-2">
@@ -127,9 +128,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                 <Link to="/rules" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{t("nav.rules")}</Link>
                 <Link to="/payouts" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{t("nav.payouts")}</Link>
                 <Link to="/trade" className="block pt-2 text-sm font-semibold">Trade Now</Link>
-                <a href="https://www.fynxfinanceworld.com/api/" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">FYNX API</a>
-                <a href="https://www.fynxfinanceworld.com/api/docs.html" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">API documentation</a>
-                <a href="https://www.fynxfinanceworld.com/api/pricing.html" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">API pricing</a>
+                <Link to="/trade/demo" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">Free demo account</Link>
               </div>
             </div>
             <div>
@@ -138,9 +137,13 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                 <Link to="/how-it-works" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{t("nav.howItWorks")}</Link>
                 <Link to="/faq" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{t("nav.faq")}</Link>
                 <Link to="/certificates/verify" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">Verify a certificate</Link>
-                <a href="https://www.fynxfinanceworld.com" target="_blank" rel="noopener noreferrer" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">FYNX Finance World</a>
-                <a href="https://apps.apple.com/app/id6752357210" target="_blank" rel="noopener noreferrer" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">iOS App</a>
               </div>
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold mb-4">FYNX platforms</h2>
+              <div className="space-y-2">{ECOSYSTEM.filter(p => p.id !== "funded").map(p => p.href.startsWith("/")
+                ? <Link key={p.id} to={p.href} className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{p.name}</Link>
+                : <a key={p.id} href={p.href} target="_blank" rel="noopener" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">{p.name}</a>)}</div>
             </div>
             <div>
               <h2 className="text-sm font-semibold mb-4">{t("footer.legal")}</h2>

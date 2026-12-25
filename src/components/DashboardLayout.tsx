@@ -87,7 +87,7 @@ export default function DashboardLayout() {
 
         <div className="p-3 border-t border-sidebar-border">
           <a href="https://apps.apple.com/us/app/fynx-finance-world/id6752357210" target="_blank" rel="noreferrer" className="mb-2 flex items-center gap-2 rounded-md bg-sidebar-accent px-3 py-2.5 text-sm font-medium text-sidebar-foreground hover:opacity-80"><Smartphone size={15}/>FYNX Mobile App<ExternalLink size={12} className="ml-auto"/></a>
-          <a href="https://www.fynxfinanceworld.com" target="_blank" rel="noreferrer" className="mb-3 flex items-center gap-2 px-3 py-2 text-xs text-sidebar-foreground/60 hover:text-sidebar-foreground"><ExternalLink size={13}/>FYNX Finance World</a>
+          <a href="https://fynxnews.com" target="_blank" rel="noreferrer" className="mb-3 flex items-center gap-2 px-3 py-2 text-xs text-sidebar-foreground/60 hover:text-sidebar-foreground"><ExternalLink size={13}/>FYNX News</a>
           <div className="flex items-center gap-3 px-3 py-2">
             <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center text-xs font-semibold text-sidebar-accent-foreground">
               {(user?.fullName || "U").charAt(0).toUpperCase()}

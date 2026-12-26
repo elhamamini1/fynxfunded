@@ -24,16 +24,37 @@ describe("FYNX Trade welcome page", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ time: 1_800_000_000_000, markets: [{ id: "HL:xyz:GOLD", price: 4123.5, change: -1.25, line: [4170, 4150, 4123.5] }, { id: "HL:BTC", price: 90000, change: null, line: [1, 2] }, { id: "HL:other", price: 1, change: 1, line: [1, 2] }] }) })));
     show();
     const board = screen.getByTestId("market-board");
+    // Gold is the only market with a complete answer, so it takes the stage; the others only link to their chart.
     expect(await within(board).findByText("4,123.50")).toBeInTheDocument();
-    expect(within(board).getByRole("link", { name: /Gold/ })).toHaveAttribute("href", "/trade/charts?m=HL%3Axyz%3AGOLD");
-    expect(within(board).getByRole("link", { name: /Gold/ })).toHaveTextContent("down 1.25%");
+    expect(within(board).getByRole("link", { name: "Open GOLD chart" })).toHaveAttribute("href", "/trade/charts?m=HL%3Axyz%3AGOLD");
+    expect(within(board).getByRole("button", { name: /GOLD/ })).toHaveTextContent("down 1.25%");
     expect(within(board).queryByText("90,000.00")).toBeNull();
-    expect(within(board).getAllByRole("link")).toHaveLength(8);
+    expect(within(board).getAllByText("Open chart")).toHaveLength(7);
     cleanup();
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
     show();
     await Promise.resolve();
     expect(within(screen.getByTestId("market-board")).getAllByText("Open chart")).toHaveLength(8);
+    expect(screen.queryByTestId("what-if")).toBeNull();
+  });
+
+  it("works out a pretend trade from the real line", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ time: 1_800_000_000_000, markets: [{ id: "HL:BTC", price: 110, change: 10, line: [100, 125, 110] }] }) })));
+    show();
+    const text = await screen.findByTestId("what-if"), entry = screen.getByLabelText(/Entry time/);
+    fireEvent.change(entry, { target: { value: "0" } });
+    expect(text).toHaveTextContent("+$100.00");
+    fireEvent.click(screen.getByRole("button", { name: "sell" }));
+    expect(text).toHaveTextContent("−$100.00");
+    fireEvent.change(entry, { target: { value: "1" } });
+    expect(text).toHaveTextContent("+$120.00");
+  });
+
+  it("moves the terminal picture to the job you choose", () => {
+    show();
+    fireEvent.click(screen.getByRole("tab", { name: "Read the market" }));
+    expect(screen.getByRole("tab", { name: "Read the market" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Draw, measure, replay")).toBeInTheDocument();
   });
 
   it("lists every kind of market and finds one by name", () => {
@@ -71,7 +92,14 @@ describe("ecosystem switch", () => {
 });
 
 import { TRADING_CENTRES, centreStatus, formatMinutes } from "@/trade-access/sessions";
+import { openSpans } from "@/pages/trade-welcome/open-spans";
 describe("trading centre hours", () => {
+  it("puts business hours on the visitor's clock and splits them at midnight", () => {
+    const tokyo = TRADING_CENTRES.find(t => t.id === "tokyo")!;
+    // Visitor at 07:00 in Boise while Tokyo reads 23:00: 09:00 to 18:00 in Tokyo is 17:00 to 02:00 here.
+    expect(openSpans(tokyo, "23:00", 420)).toEqual([[0, 120], [1020, 1440]]);
+    expect(openSpans(TRADING_CENTRES.find(t => t.id === "london")!, "14:00", 420)).toEqual([[60, 600]]);
+  });
   const c = (id: string) => TRADING_CENTRES.find(t => t.id === id)!;
   it("uses local time with daylight saving", () => {
     // Wed 4 Nov 2026 14:30 UTC = 14:30 London (GMT), 09:30 New York (EST)

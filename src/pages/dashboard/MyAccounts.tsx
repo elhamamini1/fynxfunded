@@ -134,7 +134,7 @@ export default function MyAccounts({ gateway }: { gateway?: TradingGateway } = {
           <Wallet size={40} className="mx-auto text-muted-foreground mb-4" />
           <h3 className="text-lg font-semibold mb-2">No accounts yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Purchase a challenge to get started. Your trading accounts will appear here once activated.
+            {preview.status} Preview a challenge or practice with demo money on <Link to="/trade" className="underline">FYNX Trade</Link>. Activated accounts appear here.
           </p>
           <Link
             to="/challenge-builder"

@@ -1,3 +1,4 @@
+import { preview, previewLink } from "@/lib/challengePreview";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Calculator } from "lucide-react";
@@ -77,10 +78,10 @@ export default function ProgramComparison() {
 
             <div className="mt-auto pt-6 flex flex-col gap-2">
               <Link
-                to="/challenge-builder"
+                to={previewLink(accountSize, s.program)}
                 className="inline-flex items-center justify-center gap-1 bg-primary text-primary-foreground text-sm font-medium py-2.5 rounded-md hover:bg-primary/90 transition-colors"
               >
-                Start a {s.program} challenge <ArrowRight size={14} aria-hidden="true" />
+                {preview.label} · {s.program} <ArrowRight size={14} aria-hidden="true" />
               </Link>
               <Link
                 to={calculatorLink(accountSize, s.program)}

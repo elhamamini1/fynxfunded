@@ -1,3 +1,4 @@
+import { preview, previewLink } from "@/lib/challengePreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Calculator, Check, Compass, Gauge, Link2 } from "lucide-react";
@@ -402,10 +403,10 @@ function OptionCard({ option, rank, reasons, cautions, risk }: { option: FinderO
       )}
       <div className="mt-auto flex flex-col gap-2 pt-5">
         <Link
-          to="/challenge-builder"
+          to={previewLink(option.accountSize, option.program)}
           className="inline-flex items-center justify-center gap-1 rounded-md bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          Start a challenge <ArrowRight size={14} aria-hidden="true" />
+          {preview.label} <ArrowRight size={14} aria-hidden="true" />
         </Link>
         <Link
           to={calculatorLink(option.accountSize, option.program)}

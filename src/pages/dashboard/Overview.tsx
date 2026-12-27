@@ -1,3 +1,4 @@
+import { preview } from "@/lib/challengePreview";
 import { Link } from "react-router-dom";
 import { Wallet, ArrowRight, Calendar, Shield, Eye, EyeOff, CheckCircle2, XCircle, AlertTriangle, MessageSquare, TrendingUp } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -64,7 +65,7 @@ export default function DashboardOverview({ gateway }: { gateway?: TradingGatewa
           to="/challenge-builder"
           className="bg-primary text-primary-foreground px-4 py-2.5 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors"
         >
-          New Challenge
+          {preview.label}
         </Link>
       </div>
 
@@ -118,13 +119,13 @@ export default function DashboardOverview({ gateway }: { gateway?: TradingGatewa
             <p className="text-xs text-muted-foreground mb-2">None of your accounts is trading right now. Past accounts are listed below.</p>
           )}
           <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
-            You don't have any active challenges yet. Start a challenge to begin your evaluation and get funded.
+            You don't have any active challenges yet. {preview.status} Compare the rules and fees in the preview.
           </p>
           <Link
             to="/challenge-builder"
             className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors"
           >
-            Start Your First Challenge <ArrowRight size={16} />
+            {preview.label} <ArrowRight size={16} />
           </Link>
           <div className="mx-auto mt-8 max-w-2xl border-t border-border pt-6 text-left" data-testid="plan-before-buying">
             <h4 className="text-sm font-semibold">Plan before you buy</h4>

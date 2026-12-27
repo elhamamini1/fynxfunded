@@ -1,7 +1,7 @@
 {
   "/": [
     "Trading Evaluation Platform",
-    "Explore FYNX Funded trading evaluations, risk controls, account analytics and trader resources."
+    "Preview simulated evaluations, risk controls and trader resources. New purchases are paused. Existing customers can sign in to manage their accounts."
   ],
   "/how-it-works": [
     "How Trading Evaluations Work",

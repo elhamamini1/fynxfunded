@@ -1,7 +1,8 @@
+import { platform } from "@/lib/ecosystem";
 import { Apple, ArrowUpRight, BookOpen, Calculator, CalendarDays, FileText, Globe2, Handshake, Newspaper, NotebookPen, ShieldAlert } from "lucide-react";
 const links=[
   ["FYNX News","News, journals, calculators and market resources.","https://fynxnews.com",Globe2],
-  ["FYNX Finance World App","Download the official iPhone and iPad application.","https://apps.apple.com/us/app/fynx-finance-world/id6752357210",Apple],
+  ["FYNX Finance World App","Check availability and get help for iPhone and iPad.",platform("app").href,Apple],
   ["FYNX Whitepaper","Read the FYNX product and ecosystem whitepaper.","https://www.fynxfinanceworld.com/assets/docs/FYNX-Whitepaper.pdf",FileText],
   ["Trading Tools","Position size, pip, margin, R:R and other calculators.","https://fynxnews.com/calculator",Calculator],
   ["Trader Journal","Plan, record and review trading decisions.","https://fynxnews.com/journal",NotebookPen],

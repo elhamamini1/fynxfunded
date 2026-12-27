@@ -1,3 +1,4 @@
+import { preview, previewLink } from "@/lib/challengePreview";
 import RuleAvailabilityNotice from "@/components/RuleAvailabilityNotice";
 import { useState } from "react";
 import MarketingLayout from "@/components/MarketingLayout";
@@ -39,7 +40,7 @@ export default function ChallengesPricing() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
           {marketingPlans.map((plan, i) => (
             <div
-              key={plan.name}
+              key={plan.name} id={`plan-${plan.accountValue}`} style={{ scrollMarginTop: "6rem" }}
               className={`premium-card hover-lift relative animate-fade-up delay-${(i + 1) * 100} ${
                 plan.popular ? "border-foreground/30" : ""
               }`}
@@ -64,10 +65,10 @@ export default function ChallengesPricing() {
                 <PlanRow label="Fee Refund" value={plan.refund ? "Yes" : "No"} />
               </div>
               <Link
-                to="/challenge-builder"
+                to={previewLink(plan.accountValue, plan.phase)}
                 className="mt-6 w-full inline-flex items-center justify-center gap-1 bg-primary text-primary-foreground text-sm font-medium py-2.5 rounded-md hover:bg-primary/90 transition-colors"
               >
-                Start Challenge <ArrowRight size={14} />
+                {preview.label} <ArrowRight size={14} />
               </Link>
               <Link
                 to={calculatorLink(plan.accountValue, plan.phase)}
@@ -190,12 +191,12 @@ export default function ChallengesPricing() {
                   />
                   <CompareRow
                     label="Normal Style"
-                    values={challengeConfigs.map(() => "Available")}
+                    values={challengeConfigs.map(() => "Preview")}
                     isCheck
                   />
                   <CompareRow
                     label="Swing Style"
-                    values={challengeConfigs.map(() => "Available")}
+                    values={challengeConfigs.map(() => "Preview")}
                     isCheck
                   />
                   <CompareRow
@@ -250,7 +251,7 @@ function CompareRow({ label, values, isCheck, term }: { label: string; values: s
       <th scope="row" className="py-3 px-4 text-left font-normal text-muted-foreground">{term ? <GlossaryTip term={term}>{label}</GlossaryTip> : label}</th>
       {values.map((v, i) => (
         <td key={i} className="py-3 px-4 text-center">
-          {isCheck ? <Check size={16} className="mx-auto" /> : v}
+          {isCheck && v === "Yes" ? <Check size={16} className="mx-auto" /> : v}
         </td>
       ))}
     </tr>

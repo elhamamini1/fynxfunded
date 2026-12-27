@@ -1,3 +1,4 @@
+import { preview, previewLink, readPreview } from "@/lib/challengePreview";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CreditCard, Wallet, Apple, Globe2, Lock, Shield } from "lucide-react";
@@ -18,13 +19,10 @@ export default function Checkout() {
   const [holdOpen, setHoldOpen] = useState(false);
   const [cryptoCoin, setCryptoCoin] = useState("usdt");
 
-  const sizeIdx = parseInt(params.get("size") || "1");
-  const phase = (params.get("phase") || "2-phase") as "1-phase" | "2-phase" | "3-phase";
-  const style = params.get("style") || "normal";
-  const currency = "USD"; // Approved account ledger; URL parameters cannot imply unsupported currencies.
-
-  const config = challengeConfigs[sizeIdx] || challengeConfigs[1];
-  const phaseConfig = config.phases[phase] || config.phases["2-phase"];
+  const { accountIdx, phase, style } = readPreview(params);
+  const currency = "USD";
+  const config = challengeConfigs[accountIdx];
+  const phaseConfig = config.phases[phase];
   const handlePay = () => setHoldOpen(true);
 
   const methods: { id: PaymentMethodType; label: string; icon: React.ReactNode }[] = [
@@ -43,7 +41,7 @@ export default function Checkout() {
             FYNX<span className="text-muted-foreground font-light ml-1">Funded</span>
           </Link>
           <Link
-            to="/challenge-builder"
+            to={previewLink(config.accountSize, phase, style)}
             className="text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
           >
             <ArrowLeft size={14} /> Back
@@ -54,7 +52,7 @@ export default function Checkout() {
       <div className="max-w-4xl mx-auto px-6 py-10">
         <div className="flex items-center gap-2 mb-1">
           <Lock size={16} className="text-muted-foreground" />
-          <h1 className="text-2xl font-bold tracking-tight">Secure Checkout</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Payment preview</h1>
         </div>
         <p className="text-sm text-muted-foreground mb-8">Challenge preview in USD. Payments are closed; payment methods below are previews and are not currently available.</p>
 
@@ -64,7 +62,7 @@ export default function Checkout() {
             {/* Payment method selection */}
             <div className="premium-card">
               <h3 className="text-sm font-semibold mb-4">Payment Method</h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-3">
                 {methods.map((m) => (
                   <button
                     key={m.id}
@@ -88,7 +86,7 @@ export default function Checkout() {
                 <div className="text-center py-4">
                   <CreditCard size={32} className="mx-auto text-muted-foreground mb-3" />
                   <p className="text-sm font-medium mb-1">Credit / Debit Card</p>
-                  <p className="text-xs text-muted-foreground">Payments are temporarily on hold while we finish the final step.</p>
+                  <p className="text-xs text-muted-foreground">{preview.status} This method is for illustration only.</p>
                 </div>
               </div>
             )}
@@ -97,7 +95,7 @@ export default function Checkout() {
               <div className="premium-card animate-fade-in text-center py-8">
                 <Globe2 size={32} className="mx-auto text-muted-foreground mb-3" />
                 <p className="text-sm font-medium mb-1">PayPal</p>
-                <p className="text-xs text-muted-foreground">Payments are temporarily on hold while we finish the final step.</p>
+                <p className="text-xs text-muted-foreground">{preview.status} This method is for illustration only.</p>
               </div>
             )}
 
@@ -105,14 +103,14 @@ export default function Checkout() {
               <div className="premium-card animate-fade-in text-center py-8">
                 <Apple size={32} className="mx-auto text-muted-foreground mb-3" />
                 <p className="text-sm font-medium mb-1">Apple Pay</p>
-                <p className="text-xs text-muted-foreground">Payments are temporarily on hold while we finish the final step.</p>
+                <p className="text-xs text-muted-foreground">{preview.status} This method is for illustration only.</p>
               </div>
             )}
 
             {method === "crypto" && (
               <div className="premium-card animate-fade-in">
                 <h3 className="text-sm font-semibold mb-4">Select Cryptocurrency</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-3">
                   {cryptoOptions.map((c) => (
                     <button
                       key={c.id}
@@ -127,7 +125,7 @@ export default function Checkout() {
                     </button>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground mt-4">Payments are temporarily on hold while we finish the final step.</p>
+                <p className="text-xs text-muted-foreground mt-4">{preview.status} This method is for illustration only.</p>
               </div>
             )}
 
@@ -137,7 +135,7 @@ export default function Checkout() {
               className="w-full bg-primary text-primary-foreground py-3 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <Lock size={14} />
-              Pay ${phaseConfig.price}
+              Why are payments paused?
             </button>
 
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">

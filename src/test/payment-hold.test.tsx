@@ -11,8 +11,8 @@ describe("payment hold", () => {
     vi.stubGlobal("fetch", fetch);
     render(<MemoryRouter><Checkout /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: method }));
-    fireEvent.click(screen.getByRole("button", { name: /^Pay \$/ }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Please wait while we finish the final step");
+    fireEvent.click(screen.getByRole("button", { name: /Why are payments paused/ }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("No payment has been taken");
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continue exploring" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();

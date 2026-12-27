@@ -8,9 +8,9 @@ export interface FynxPlatform { id: string; name: string; text: string; /** A pa
 export const FYNX_NEWS = "https://fynxnews.com";
 export const ECOSYSTEM: readonly FynxPlatform[] = [
   { id: "trade", name: "FYNX Trade", text: "Charts and free demo trading", href: "/trade", group: "Trade" },
-  { id: "funded", name: "FYNX Funded", text: "Trading challenges and funded accounts", href: "/", group: "Trade" },
+  { id: "funded", name: "FYNX Funded", text: "Simulated challenges · purchases paused", href: "/", group: "Trade" },
   { id: "journal", name: "FYNX Journal", text: "Record and review your trades", href: `${FYNX_NEWS}/journal`, group: "Trade" },
-  { id: "app", name: "FYNX App", text: "FYNX on iPhone and iPad", href: "https://apps.apple.com/app/id6752357210", group: "Trade" },
+  { id: "app", name: "FYNX App", text: "App availability and help", href: `${FYNX_NEWS}/apps`, group: "Trade" },
   { id: "news", name: "FYNX News", text: "Market headlines, calendar and lessons", href: FYNX_NEWS, group: "Research" },
   { id: "terminal", name: "FYNX Terminal", text: "Ten market desks on one screen", href: `${FYNX_NEWS}/terminal`, group: "Research" },
   { id: "data", name: "FYNX Data", text: "Catalog of financial datasets", href: "https://data.fynxfinanceworld.com/", group: "Research" },

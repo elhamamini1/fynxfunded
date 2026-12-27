@@ -1,19 +1,26 @@
+import { previewLink, readPreview } from "@/lib/challengePreview";
+import { riskPlannerLink } from "@/lib/riskPlanner";
 import RuleAvailabilityNotice from "@/components/RuleAvailabilityNotice";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Lock, Globe2, TrendingUp } from "lucide-react";
 import { challengeConfigs, accountStyles, tradingCurrencies, marketCategories } from "@/lib/challengeConfig";
 
 type PhaseType = "1-phase" | "2-phase" | "3-phase";
 
 export default function ChallengeBuilder() {
-  const navigate = useNavigate();
-  const [step, setStep] = useState(0);
-  const [accountIdx, setAccountIdx] = useState(1); // default $10K
-  const [phaseType, setPhaseType] = useState<PhaseType>("2-phase");
-  const [style, setStyle] = useState<"normal" | "swing">("normal");
+  const [params, setParams] = useSearchParams();
+  const { accountIdx, phase: phaseType, style } = readPreview(params);
+  const requestedStep = params.get("step") || "0";
+  const step = /^[0-5]$/.test(requestedStep) ? Number(requestedStep) : 0;
+  const choose = (field: string, value: string | number) => {
+    const next = new URLSearchParams(params);
+    next.set(field, String(value));
+    setParams(next, { replace: true });
+  };
+  const setStep = (n: number) => choose("step", n);
   const [currency, setCurrency] = useState("USD");
-  const [agreed, setAgreed] = useState(false);
+  const sharePath = previewLink(challengeConfigs[accountIdx].accountSize, phaseType, style);
 
   const config = challengeConfigs[accountIdx];
   const phaseConfig = config.phases[phaseType];
@@ -24,17 +31,8 @@ export default function ChallengeBuilder() {
     "Trading Style",
     "Currency",
     "Market Access",
-    "Review & Create",
+    "Review preview",
   ];
-
-  const canNext = () => {
-    if (step === 5) return agreed;
-    return true;
-  };
-
-  const handleCreate = () => {
-    navigate(`/checkout?size=${accountIdx}&phase=${phaseType}&style=${style}&currency=${currency}`);
-  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -52,7 +50,7 @@ export default function ChallengeBuilder() {
 
       <main className="max-w-6xl mx-auto px-6 py-10">
         <h1 className="text-2xl font-bold tracking-tight mb-1">Challenge Builder</h1>
-        <p className="text-sm text-muted-foreground mb-8">Configure your evaluation in a few steps.</p>
+        <p className="text-sm text-muted-foreground mb-8">Explore a simulated evaluation. No signup or agreement required.</p>
 
         <RuleAvailabilityNotice />
 
@@ -61,7 +59,9 @@ export default function ChallengeBuilder() {
           {steps.map((s, i) => (
             <div key={s} className="flex items-center gap-1">
               <button
-                onClick={() => i <= step && setStep(i)}
+                disabled={i > step}
+                aria-current={i === step ? "step" : undefined}
+                onClick={() => setStep(i)}
                 className={`text-xs font-medium px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
                   i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-secondary text-foreground" : "text-muted-foreground"
                 }`}
@@ -83,7 +83,7 @@ export default function ChallengeBuilder() {
                   {challengeConfigs.map((c, i) => (
                     <button
                       key={c.accountSize}
-                      onClick={() => setAccountIdx(i)}
+                      onClick={() => choose("balance", c.accountSize)}
                       className={`premium-card text-center py-6 transition-all ${
                         accountIdx === i ? "border-foreground/40 bg-secondary/50" : ""
                       }`}
@@ -105,7 +105,7 @@ export default function ChallengeBuilder() {
                     return (
                       <button
                         key={pt}
-                        onClick={() => setPhaseType(pt)}
+                        onClick={() => choose("phase", pt)}
                         className={`premium-card text-left transition-all ${
                           phaseType === pt ? "border-foreground/40 bg-secondary/50" : ""
                         }`}
@@ -133,7 +133,7 @@ export default function ChallengeBuilder() {
                   {accountStyles.map((s) => (
                     <button
                       key={s.id}
-                      onClick={() => setStyle(s.id as "normal" | "swing")}
+                      onClick={() => choose("style", s.id)}
                       className={`premium-card text-left transition-all ${
                         style === s.id ? "border-foreground/40 bg-secondary/50" : ""
                       }`}
@@ -211,13 +211,13 @@ export default function ChallengeBuilder() {
 
             {step === 5 && (
               <div>
-                <h2 className="text-lg font-semibold mb-4">Review & Create</h2>
+                <h2 className="text-lg font-semibold mb-4">Review preview</h2>
                 <div className="premium-card space-y-3 text-sm">
                   <Row label="Account Size" value={`$${config.accountSize.toLocaleString()} (${config.label})`} />
                   <Row label="Phase Type" value={phaseType.replace("-", " ")} />
                   <Row label="Style" value={style === "normal" ? "Normal" : "Swing"} />
                   <Row label="Currency" value={currency} />
-                  <Row label="Market" value="Forex" />
+                  <Row label="Market" value="Forex (planned)" />
                   <div className="glow-line my-4" />
                   <Row label="Profit Targets" value={phaseConfig.profitTargets.join(" → ")} />
                   <Row label="Daily Loss Limit" value={phaseConfig.dailyLoss} />
@@ -225,29 +225,24 @@ export default function ChallengeBuilder() {
                   <Row label="Min Trading Days" value={`${phaseConfig.minDays} days`} />
                   <Row label="Profit Split" value={phaseConfig.profitSplit} />
                   <Row label="Leverage (Forex)" value={phaseConfig.leverageForex} />
-                  <Row label="Fee Refund" value={phaseConfig.refundEligible ? "Yes — on first payout" : "No"} />
+                  <Row label="Fee Refund" value={phaseConfig.refundEligible ? "First payout, subject to terms" : "No"} />
                   <div className="glow-line my-4" />
                   <Row label="Price" value={`$${phaseConfig.price}`} highlight />
                 </div>
 
-                <label className="flex items-start gap-3 mt-6 cursor-pointer text-sm">
-                  <input
-                    type="checkbox"
-                    checked={agreed}
-                    onChange={(e) => setAgreed(e.target.checked)}
-                    className="mt-0.5 accent-foreground"
-                  />
+                <div className="mt-6 text-sm">
                   <span className="text-muted-foreground">
-                    I confirm I have read and agree to the{" "}
+                    Review the{" "}
                     <Link to="/rules" className="text-foreground underline">Rules</Link>,{" "}
                     <Link to="/terms" className="text-foreground underline">Terms & Conditions</Link>,{" "}
                     <Link to="/risk-disclosure" className="text-foreground underline">Risk Disclosure</Link>, and{" "}
                     <Link to="/refund-policy" className="text-foreground underline">Refund Policy</Link>.
                   </span>
-                </label>
+                </div>
 
                 <p className="text-xs text-muted-foreground mt-4 p-3 border border-border rounded-md bg-secondary/30">
-                  Payments remain closed. Available payment methods will be confirmed before launch.
+                  <Link className="underline" to={sharePath + "&step=5"}>Link to this configuration</Link> ·{" "}
+                  <Link className="underline" to={`/checkout?size=${accountIdx}&phase=${phaseType}&style=${style}&currency=${currency}`}>Preview payment options (authorized accounts only)</Link>
                 </p>
               </div>
             )}
@@ -269,13 +264,12 @@ export default function ChallengeBuilder() {
                   Continue <ArrowRight size={14} />
                 </button>
               ) : (
-                <button
-                  onClick={handleCreate}
-                  disabled={!agreed}
-                  className="bg-primary text-primary-foreground px-6 py-2.5 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-40"
+                <Link
+                  to={riskPlannerLink({ accountSize: config.accountSize, program: phaseType })}
+                  className="bg-primary text-primary-foreground px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-primary/90"
                 >
-                  Create Challenge
-                </button>
+                  Plan your risk
+                </Link>
               )}
             </div>
           </div>
@@ -290,7 +284,7 @@ export default function ChallengeBuilder() {
                   <MiniRow label="Phase" value={phaseType.replace("-", " ")} />
                   <MiniRow label="Style" value={style} />
                   <MiniRow label="Currency" value={currency} />
-                  <MiniRow label="Market" value="Forex" />
+                  <MiniRow label="Market" value="Forex (planned)" />
                   <div className="glow-line my-3" />
                   <MiniRow label="Target" value={phaseConfig.profitTargets.join(" → ")} />
                   <MiniRow label="Daily Loss" value={phaseConfig.dailyLoss} />
@@ -313,9 +307,9 @@ export default function ChallengeBuilder() {
 
 function Row({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="flex justify-between">
+    <div className="flex justify-between gap-2">
       <span className="text-muted-foreground">{label}</span>
-      <span className={highlight ? "text-lg font-bold" : "font-medium"}>{value}</span>
+      <span className={highlight ? "text-lg font-bold" : "font-medium text-right"}>{value}</span>
     </div>
   );
 }

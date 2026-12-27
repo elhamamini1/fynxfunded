@@ -35,7 +35,7 @@ export default function PayoutsPage() {
         <div className="max-w-2xl mb-16">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight animate-fade-up">Payouts</h1>
           <p className="mt-4 text-lg text-muted-foreground animate-fade-up delay-200">
-            Review eligibility, submit a request, and follow its status from your dashboard.
+            Accounts are simulated. Virtual balances cannot be withdrawn. Payouts depend on your accepted agreement and eligibility checks. Existing customers can <Link className="underline" to="/dashboard/payouts">review requests in the dashboard</Link>.
           </p>
         </div>
 
@@ -43,7 +43,7 @@ export default function PayoutsPage() {
         <div className="premium-card mb-12 animate-fade-up delay-300">
           <h2 className="text-xl font-bold mb-4"><GlossaryTip term="profit-split">Profit Split</GlossaryTip></h2>
           <p className="text-muted-foreground text-sm mb-4">
-            <GlossaryTip term="funded-stage">Funded traders</GlossaryTip> keep {split.min}% to {split.max}% of net profit. The split depends on the account size and the program you passed:
+            <GlossaryTip term="funded-stage">Funded traders</GlossaryTip> who meet the payout conditions in their agreement keep {split.min}% to {split.max}% of eligible net simulated profit. The split depends on the account size and the program you passed:
           </p>
           <SplitTable />
           <p className="mt-3 text-xs text-muted-foreground">
@@ -116,10 +116,10 @@ export default function PayoutsPage() {
 
         <div className="mt-16 text-center animate-fade-up">
           <Link
-            to="/challenges"
+            to="/challenges#compare-programs"
             className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors"
           >
-            Start Your Challenge <ArrowRight size={16} />
+            Explore challenge rules <ArrowRight size={16} />
           </Link>
         </div>
       </section>

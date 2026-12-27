@@ -1,3 +1,4 @@
+import { preview } from "@/lib/challengePreview";
 import { Link } from "react-router-dom";
 import MarketingLayout from "@/components/MarketingLayout";
 import CinematicBackground from "@/components/CinematicBackground";
@@ -85,23 +86,23 @@ export default function Index() {
       <CinematicBackground />
       {/* Hero */}
       <section className="relative dot-grid overflow-hidden">
-        <div className="relative z-10 max-w-7xl mx-auto px-6 py-32 md:py-44">
+        <div className="relative z-10 max-w-7xl mx-auto px-5 pt-24 pb-14 md:py-44">
           <div className="max-w-3xl">
-            <h1 className="text-5xl md:text-7xl font-bold tracking-tight leading-[1.05] animate-fade-up">
-              Get Funded.
+            <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight leading-[1.05] animate-fade-up">
+              Check the Rules.
               <br />
               Trade with Discipline.
             </h1>
-            <p className="mt-6 text-lg md:text-xl text-muted-foreground max-w-xl animate-fade-up delay-200">
-              Choose a simulated evaluation up to $100K, follow transparent rules, and track eligible account activity from your dashboard.
+            <p className="mt-4 text-base md:text-xl text-muted-foreground max-w-xl animate-fade-up delay-200">
+              Compare simulated evaluations from $5K to $200K. Track existing accounts in your dashboard.
             </p>
-            <p className="mt-4 text-sm text-muted-foreground">Evaluation and funded-stage trading use simulated accounts. Account balances are virtual, not money deposited for you to withdraw. Payout eligibility depends on your accepted agreement. New purchases are currently paused.</p>
-            <div className="mt-10 flex flex-wrap gap-4 animate-fade-up delay-300">
+            <p className="mt-4 text-sm text-muted-foreground"><strong className="text-foreground">{preview.status}</strong> All stages use virtual balances. You cannot withdraw these balances. Payout eligibility depends on your accepted agreement.</p>
+            <div className="mt-6 flex flex-wrap gap-3 animate-fade-up delay-300">
               <Link
                 to="/challenge-builder"
                 className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-6 py-3 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors"
               >
-                Start Challenge <ArrowRight size={16} />
+                {preview.label} <ArrowRight size={16} />
               </Link>
               <Link
                 to="/challenges"
@@ -209,7 +210,7 @@ export default function Index() {
                 </div>
               </div>
               <Link
-                to="/challenges"
+                to={`/challenges#plan-${plan.accountValue}`}
                 className="mt-6 w-full inline-flex items-center justify-center gap-1 border border-border text-sm font-medium py-2.5 rounded-md hover:bg-secondary transition-colors"
               >
                 View Details <ChevronRight size={14} />
@@ -327,14 +328,14 @@ export default function Index() {
             Ready to Prove Your Edge?
           </h2>
           <p className="mt-4 text-lg text-muted-foreground animate-fade-up delay-200">
-            Review the current plans, rules, and eligibility requirements before you begin.
+            {preview.status} Review plans, rules and eligibility without signing up.
           </p>
           <div className="mt-8 animate-fade-up delay-300">
             <Link
               to="/challenge-builder"
               className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-8 py-3.5 rounded-md text-sm font-semibold hover:bg-primary/90 transition-colors"
             >
-              Start Your Challenge <ArrowRight size={16} />
+              {preview.label} <ArrowRight size={16} />
             </Link>
           </div>
         </div>

@@ -19,14 +19,14 @@ const call = async (url: string) => { const h: Record<string, string> = {}; let 
 
 describe("FYNX platforms", () => {
   it("lists every platform once with a safe address", () => {
-    expect(ECOSYSTEM.map(p => p.name)).toEqual(expect.arrayContaining(["FYNX Trade", "FYNX Funded", "FYNX News", "FYNX Terminal", "FYNX Data", "FYNX API", "FYNX Enterprise", "FYNX Journal", "FYNX App"]));
+    expect(ECOSYSTEM.map(p => p.name)).toEqual(expect.arrayContaining(["FYNXnews Trade", "FYNX Funded", "FYNX News", "FYNX Terminal", "FYNX Data", "FYNX API", "FYNX Enterprise", "FYNX Journal", "FYNX App"]));
     expect(new Set(ECOSYSTEM.map(p => p.href)).size).toBe(ECOSYSTEM.length);
     for (const p of ECOSYSTEM) expect(p.href).toMatch(/^(\/[a-z]*$|https:\/\/([a-z.]+\.)?(fynxnews|fynxfinanceworld|apple)\.com)/);
   });
-  it("opens the menu from FYNX Trade and closes it with Escape", () => {
+  it("opens the menu from FYNXnews Trade and closes it with Escape", () => {
     render(<MemoryRouter initialEntries={["/trade/demo"]}><EcosystemSwitch /></MemoryRouter>);
     const b = screen.getByRole("button", { name: "FYNX Ecosystem" }); fireEvent.click(b);
-    expect(screen.getByRole("link", { name: /FYNX Trade/ })).toHaveTextContent("You are here"); expect(screen.getByRole("link", { name: /FYNX News/ })).toHaveAttribute("href", "https://fynxnews.com");
+    expect(screen.getByRole("link", { name: /FYNXnews Trade/ })).toHaveTextContent("You are here"); expect(screen.getByRole("link", { name: /FYNX News/ })).toHaveAttribute("href", "https://fynxnews.com");
     fireEvent.keyDown(document, { key: "Escape" }); expect(screen.queryByRole("link")).toBeNull(); expect(b).toHaveAttribute("aria-expanded", "false");
   });
 });

@@ -39,7 +39,7 @@ export default function MarketStage() {
 
 /** Without prices the page shows the terminal itself, never made-up numbers. */
 function Still() {
-  return <figure className={cn(wrap, "pb-10")}><picture><source media="(max-width: 767px)" srcSet="/images/fynx-trade-phone.webp" width="780" height="1400" /><img src="/images/fynx-trade-desktop.webp" width="1600" height="965" alt="The FYNX Trade demo terminal with a chart, quotes and an order panel" className="h-[420px] w-full border object-cover object-top sm:h-[520px]" /></picture><figcaption className="mt-3 text-[13px] text-muted-foreground">The demo terminal, shown with example prices.</figcaption></figure>;
+  return <figure className={cn(wrap, "pb-10")}><picture><source media="(max-width: 767px)" srcSet="/images/fynx-trade-phone.webp" width="780" height="1400" /><img src="/images/fynx-trade-desktop.webp" width="1600" height="965" alt="The FYNXnews Trade demo terminal with a chart, quotes and an order panel" className="h-[420px] w-full border object-cover object-top grayscale sm:h-[520px]" /></picture><figcaption className="mt-3 text-[13px] text-muted-foreground">The demo terminal, shown with example prices.</figcaption></figure>;
 }
 
 function Chart({ row, line, time, at, setAt, side, setSide }: { row: BoardRow; line: number[]; time: number; at: number | null; setAt: (i: number) => void; side: Side; setSide: (s: Side) => void }) {

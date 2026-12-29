@@ -1,5 +1,5 @@
 /**
- * Every FYNX platform, in one list. The menu, the footers and FYNX Trade read
+ * Every FYNX platform, in one list. The menu, the footers and FYNXnews Trade read
  * it, so a new platform or address is changed here only. The same products are
  * listed on fynxnews.com/products (content/company-products.cjs in fynx-web).
  */
@@ -7,7 +7,7 @@ export interface FynxPlatform { id: string; name: string; text: string; /** A pa
 
 export const FYNX_NEWS = "https://fynxnews.com";
 export const ECOSYSTEM: readonly FynxPlatform[] = [
-  { id: "trade", name: "FYNX Trade", text: "Charts and free demo trading", href: "/trade", group: "Trade" },
+  { id: "trade", name: "FYNXnews Trade", text: "Charts and free demo trading", href: "/trade", group: "Trade" },
   { id: "funded", name: "FYNX Funded", text: "Simulated challenges · purchases paused", href: "/", group: "Trade" },
   { id: "journal", name: "FYNX Journal", text: "Record and review your trades", href: `${FYNX_NEWS}/journal`, group: "Trade" },
   { id: "app", name: "FYNX App", text: "App availability and help", href: `${FYNX_NEWS}/apps`, group: "Trade" },

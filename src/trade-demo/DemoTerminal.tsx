@@ -16,8 +16,11 @@ import MarketPicker from "@/trade-chart/MarketPicker";
 import { marketFromId, rememberToken } from "@/trade-chart/markets";
 import type { Market, PriceLine } from "@/trade-chart/types";
 import AccountPanel from "./AccountPanel";
-import { DemoDesk, type DeskView } from "./desk";
+import { DemoDesk, MAX_PRICE_AGE_MS, type DeskView } from "./desk";
 import DemoTicket from "./DemoTicket";
+import { FYNX_NEWS } from "@/lib/ecosystem";
+import PortfolioDialog from "./PortfolioDialog";
+import { profileCopy, writeDevice } from "./storage";
 import { errorText, money, reasonText, signed, tone } from "./format";
 import HistoryPanel from "./HistoryPanel";
 import MarketsPanel from "./MarketsPanel";
@@ -34,19 +37,24 @@ const FIRST_MARKET = "HL:BTC";
 /** /trade/demo: practice trading on every market with demo money. Needs a FYNX login, nothing else. */
 export default function DemoTerminal() {
   const { user } = useAuth(), uid = user?.userId, [live, setLive] = useState(readChartConsent);
-  if (!live) return <div className="fynx-terminal relative min-h-[100dvh] bg-background text-foreground"><h1 className="sr-only">FYNX demo trading</h1><LiveGate onAllow={() => { saveChartConsent(true); setLive(true); }} /></div>;
+  if (!live) return <div className="fynx-terminal flex min-h-[100dvh] flex-col bg-background text-foreground"><TopBar /><main className="relative min-h-[26rem] flex-1"><h1 className="sr-only">FYNXnews Trade</h1><LiveGate onAllow={() => { saveChartConsent(true); setLive(true); }} /></main></div>;
   return uid ? <Terminal key={uid} uid={uid} /> : null;
 }
 
 function useDesk(uid: string): { desk: DemoDesk | null; view: DeskView | null } {
   const [desk, setDesk] = useState<DemoDesk | null>(null), [view, setView] = useState<DeskView | null>(null);
-  useEffect(() => { const d = new DemoDesk(uid); setDesk(d); setView(d.view); const off = d.subscribe(() => setView(d.view)); void d.start(); return () => { off(); d.stop(); }; }, [uid]);
+  useEffect(() => { const d = new DemoDesk(uid); setDesk(d); setView(d.view); const off = d.subscribe(() => setView(d.view)); void d.start({ size: 100_000, mode: "free" }); return () => { off(); d.stop(); }; }, [uid]);
   return { desk, view };
 }
 
 function Terminal({ uid }: { uid: string }) {
   const { desk, view } = useDesk(uid), { resolvedTheme } = useTheme(), dark = resolvedTheme !== "light";
   const [params, setParams] = useSearchParams(), [tab, setTab] = useState<Tab>("chart"), [picked, setPicked] = useState<Market | null>(null);
+  const [portfolio, setPortfolio] = useState(() => params.get("panel") === "portfolio");
+  const dismissPortfolio = () => {
+    setPortfolio(false);
+    if (params.has("panel")) setParams({ m: market.id }, { replace: true });
+  };
   const [lots, setLots] = useState(""), [ticket, setTicket] = useState(false), [editing, setEditing] = useState<string | null>(null), [restart, setRestart] = useState(false), [finding, setFinding] = useState(false);
   const id = params.get("m"), market = (picked?.id === id ? picked : marketFromId(id)) ?? marketFromId(FIRST_MARKET)!;
   const choose = useCallback((m: Market, to?: Tab) => { rememberToken(m); setPicked(m); setLots(""); setParams({ m: m.id }, { replace: true }); if (to) setTab(to); }, [setParams]);
@@ -71,7 +79,7 @@ function Terminal({ uid }: { uid: string }) {
 
   const state = view?.snapshot?.state ?? view?.save?.state ?? null, metrics = view?.snapshot?.metrics ?? null, quotes = view?.snapshot?.quotes;
   const alerts = view?.save?.alerts, symbol = symbolOf(market), quote = desk?.quote(market) ?? null;
-  const profitOf = useCallback((p: Position): number | null => { const q = quotes?.[p.symbol], d = desk?.view.save?.markets[p.symbol]; if (!q || !d) return null; const usd = desk!.usd(p.symbol.slice(-3)); return usd === null ? null : roundTo((((p.side === "buy" ? q.bid : q.ask) - p.entryPrice) * (p.side === "buy" ? 1 : -1)) * d.contractSize * p.lots * usd, 2); }, [quotes, desk]);
+  const profitOf = useCallback((p: Position): number | null => { const q = quotes?.[p.symbol], d = desk?.view.save?.markets[p.symbol]; if (!q || !d || Date.now() - q.time >= MAX_PRICE_AGE_MS) return null; const usd = desk!.usd(p.symbol.slice(-3)); return usd === null ? null : roundTo((((p.side === "buy" ? q.bid : q.ask) - p.entryPrice) * (p.side === "buy" ? 1 : -1)) * d.contractSize * p.lots * usd, 2); }, [quotes, desk]);
   const lines = useMemo<PriceLine[]>(() => {
     const out: PriceLine[] = [];
     for (const p of state?.positions ?? []) {
@@ -100,18 +108,29 @@ function Terminal({ uid }: { uid: string }) {
   };
 
   if (!desk || !view || view.phase === "loading") return <div className="fynx-terminal grid min-h-[100dvh] place-items-center bg-background text-sm text-muted-foreground" role="status">Opening your demo account</div>;
+  if (view.phase === "unavailable" || view.phase === "conflict") return <SyncRecovery uid={uid} view={view} />;
   if (view.phase === "setup" || !view.save || !state) return <div className="fynx-terminal min-h-[100dvh] bg-background text-foreground"><TopBar /><main className="mx-auto max-w-xl px-4 py-10 sm:py-16"><h1 className="text-3xl font-semibold tracking-tight">Open a demo account</h1><p className="mb-8 mt-3 text-muted-foreground">Trade forex, stocks, indices, commodities and crypto at live prices with demo money. Free, and nothing to install.</p><PlanForm onStart={p => void desk.begin(p)} /></main></div>;
 
+  const incomplete = !!(metrics?.unpriced?.length || metrics?.marginUnpriced?.length || state.positions.some(p => profitOf(p) === null));
   const open = state.positions.length, ended = state.status !== "active", show = (t: Tab) => cn(tab === t ? "flex" : "hidden", "min-h-0 min-w-0 flex-col bg-card lg:flex");
   const here = (t: Tab) => tab === t || (t === "trade" && tab === "history");
   const edit = state.positions.find(p => p.id === editing) ?? null;
-  const ticketBox = <DemoTicket key={market.id} desk={desk} market={market} balance={state.balance} freeMargin={metrics?.freeMargin ?? state.balance} disabled={ended} lots={lots} setLots={setLots} onDone={() => setTicket(false)} />;
+  const ticketBox = <DemoTicket key={market.id} desk={desk} market={market} balance={state.balance} freeMargin={metrics?.freeMargin ?? state.balance} disabled={ended || incomplete} lots={lots} setLots={setLots} onDone={() => setTicket(false)} />;
   const side: Tab = tab === "history" || tab === "account" || tab === "news" ? tab : "trade", wide = typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches;
 
   return <div className="fynx-terminal flex h-[100dvh] flex-col overflow-hidden bg-background text-foreground antialiased">
-    <TopBar demo />
+    <TopBar demo onPortfolio={() => setPortfolio(true)} />
+    {portfolio && <PortfolioDialog desk={desk} view={view} market={market} profitOf={profitOf}
+      onDismiss={dismissPortfolio}
+      onMarket={m => { setPortfolio(false); choose(m, "chart"); }}
+      onHistory={() => { dismissPortfolio(); setTab("history"); }} />}
+    {(view.sync === "offline" || view.sync === "unsaved") && <div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1 text-xs">
+      <span>{view.sync === "offline" ? "Sync unavailable. Changes stay on this device." : "Could not save your changes."}</span>
+      <button type="button" onClick={() => view.save?.pendingFrom ? desk.retrySync() : window.location.reload()} className="px-2 py-2 font-medium underline">Retry</button>
+    </div>}
+    {incomplete && <p role="status" className="border-b px-3 py-1 text-xs text-muted-foreground">Waiting for fresh position prices. New orders are paused.</p>}
     <dl className="grid shrink-0 grid-cols-3 gap-px border-b bg-border text-xs lg:grid-cols-6" aria-label="Account summary">
-      {([["Equity", metrics ? money(metrics.equity) : "—"], ["Open P/L", metrics ? signed(metrics.floatingProfit) : "—", metrics ? tone(metrics.floatingProfit) : ""], ["Free margin", metrics ? money(metrics.freeMargin) : "—"], ["Balance", money(state.balance)], ["Used margin", metrics ? money(metrics.margin) : "—"], ["Margin level", metrics?.marginLevel ? `${metrics.marginLevel.toFixed(0)}%` : "—"]] as [string, string, string?][]).map(([l, v, t], i) => <div key={l} className={cn("min-w-0 bg-card px-3 py-1.5", i > 2 && "hidden lg:block")}><dt className="text-[11px] text-muted-foreground">{l}</dt><dd className={cn("truncate font-mono text-[13px] font-semibold tabular-nums sm:text-sm", t)}>{v}</dd></div>)}
+      {([["Equity", metrics && !incomplete ? money(metrics.equity) : "—"], ["Open P/L", metrics && !incomplete ? signed(metrics.floatingProfit) : "—", metrics ? tone(metrics.floatingProfit) : ""], ["Free margin", metrics && !incomplete ? money(metrics.freeMargin) : "—"], ["Balance", money(state.balance)], ["Used margin", metrics && !incomplete ? money(metrics.margin) : "—"], ["Margin level", metrics?.marginLevel && !incomplete ? `${metrics.marginLevel.toFixed(0)}%` : "—"]] as [string, string, string?][]).map(([l, v, t], i) => <div key={l} className={cn("min-w-0 bg-card px-3 py-1.5", i > 2 && "hidden lg:block")}><dt className="text-[11px] text-muted-foreground">{l}</dt><dd className={cn("truncate font-mono text-[13px] font-semibold tabular-nums sm:text-sm", t)}>{v}</dd></div>)}
     </dl>
     {ended && <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-sm"><span className="flex items-center gap-2"><ShieldAlert size={16} aria-hidden="true" />{state.status === "breached" ? `This demo reached its ${state.breachReason === "daily_loss_limit" ? "daily" : "maximum"} loss limit, so trading stopped.` : "Trading has ended on this demo."}</span><button type="button" className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" onClick={() => setRestart(true)}>Start a new demo</button></div>}
     {view.failing.length > 0 && <p role="status" className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground">Prices for {view.failing.map(f => (f === "contracts" ? "stocks, indices and contracts" : f === "currencies" ? "forex and coins" : "tokens")).join(" and ")} are not arriving. Trying again.</p>}
@@ -121,12 +140,16 @@ function Terminal({ uid }: { uid: string }) {
 
       <section className={show("chart")} aria-label="Chart">
         <h1 className="sr-only">{market.symbol} demo trading</h1>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span className="truncate"><strong className="text-foreground">{market.symbol}</strong> · {market.kind}</span>
+          {!market.closeOnly && <span className="shrink-0 font-mono">{quote ? new Date(quote.quote.time).toLocaleTimeString() : "No fresh quote"}</span>}
+        </div>
         {market.closeOnly ? <p className="shrink-0 border-b px-3 py-3 text-sm" data-testid="chart-only">{market.symbol} has one official price a day, so you can look at it but not trade it. Pick a pair like EUR/USD or GBP/JPY to trade.</p> : <div className="flex shrink-0 items-stretch gap-2 border-b p-2" data-testid="chart-trade-bar">
-          {(["sell", "buy"] as const).map(s => <button key={s} type="button" disabled={!quote || ended || sending || !parseAmount(chartLots)} onClick={() => void quick(s)} className={cn("flex min-w-0 flex-1 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold text-white transition active:scale-[.98] disabled:opacity-40", s === "sell" ? "order-1 bg-red-600 hover:bg-red-700" : "order-3 bg-blue-600 hover:bg-blue-700")}><span className="text-xs">{s === "sell" ? "Sell" : "Buy"}</span><span className="font-mono text-sm tabular-nums">{quote ? formatPrice(s === "sell" ? quote.quote.bid : quote.quote.ask, quote.demo.digits) : "—"}</span></button>)}
+          {(["sell", "buy"] as const).map(s => <button key={s} type="button" disabled={!quote || ended || incomplete || sending || !parseAmount(chartLots)} onClick={() => void quick(s)} className={cn("flex min-w-0 flex-1 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold transition active:scale-[.98] disabled:opacity-40", s === "sell" ? "order-1 trade-sell" : "order-3 trade-buy")}><span className="text-xs">{s === "sell" ? "Sell" : "Buy"}</span><span className="font-mono text-sm tabular-nums">{quote ? formatPrice(s === "sell" ? quote.quote.bid : quote.quote.ask, quote.demo.digits) : "—"}</span></button>)}
           <label className="order-2 flex w-[84px] shrink-0 flex-col items-center justify-center rounded-md border text-[11px] text-muted-foreground">Lots<input inputMode="decimal" value={chartLots} onChange={e => setLots(e.target.value)} className="w-full bg-transparent text-center font-mono text-base font-semibold text-foreground outline-none sm:text-sm" /></label>
           <button type="button" onClick={() => setTicket(true)} className="order-4 grid w-11 shrink-0 place-items-center rounded-md border hover:bg-secondary lg:hidden" aria-label="Order with stop, target or price" title="Order with stop, target or price"><SlidersHorizontal size={17} /></button>
         </div>}
-        <div className="relative min-h-0 flex-1"><FynxChart market={market} onMarket={m => choose(m)} dark={dark} lines={lines} onLineMove={moveLine} onLineTap={l => { const p = state.positions.find(x => x.id === l.split("|")[0]); if (p) setEditing(p.id); }} onPrice={(m, p) => desk.prices.fromChart(m, p)} /></div>
+        <div className="relative min-h-0 flex-1"><FynxChart market={market} onMarket={m => choose(m)} dark={dark} lines={lines} onLineMove={moveLine} onLineTap={l => { const p = state.positions.find(x => x.id === l.split("|")[0]); if (p) setEditing(p.id); }} /></div>
       </section>
 
       <section className="hidden min-h-0 flex-col overflow-y-auto bg-card lg:row-span-2 lg:flex" aria-label="New order"><div className="border-b px-4 py-3"><h2 className="font-semibold">{market.symbol}</h2><p className="truncate text-xs text-muted-foreground">{market.name}</p></div>{ticketBox}</section>
@@ -152,15 +175,46 @@ function Terminal({ uid }: { uid: string }) {
   </div>;
 }
 
-function TopBar({ demo = false }: { demo?: boolean }) {
-  return <header className="flex shrink-0 items-center justify-between gap-3 border-b bg-card px-3 py-1.5 sm:px-4">
-    <div className="flex items-center gap-2.5"><TradeMark />{demo && <span className="text-xs text-muted-foreground">Demo</span>}</div>
-    <div className="flex items-center gap-1.5"><Link to="/challenges" className="hidden rounded-md px-3 py-2 text-sm hover:bg-secondary sm:block">Challenges</Link><Link to="/account" className="hidden rounded-md px-3 py-2 text-sm hover:bg-secondary sm:block">My FYNX</Link><ThemeToggle /><EcosystemSwitch align="right" /></div>
+function TopBar({ demo = false, onPortfolio }: { demo?: boolean; onPortfolio?: () => void }) {
+  return <header className="flex shrink-0 items-center justify-between gap-1 border-b bg-card px-2 py-1.5 sm:px-4">
+    <div className="flex items-center gap-1 sm:gap-2"><TradeMark />{demo && <span className="rounded border border-foreground/40 bg-secondary px-1 py-1 text-[10px] font-medium text-foreground tracking-wide sm:px-2 sm:text-xs">Demo</span>}</div>
+    <nav aria-label="FYNXnews Trade" className="flex items-center gap-1 text-sm">
+      {onPortfolio && <button type="button" aria-haspopup="dialog" className="rounded-md bg-primary px-2 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/85 sm:px-4 sm:text-sm" onClick={onPortfolio}>Portfolio</button>}
+      {[["Research", "/research"], ["Learn", "/learn"], ["Games", "/trade#games"]].map(([text, path]) =>
+        <a key={path} href={FYNX_NEWS + path} className="hidden rounded-md px-3 py-2 font-medium hover:bg-secondary md:block" target="_blank" rel="noopener noreferrer">{text}</a>)}
+      <Link to="/challenges" className="hidden rounded-md px-3 py-2 hover:bg-secondary lg:block">Challenges</Link>
+      <Link to="/account" className="hidden rounded-md px-3 py-2 hover:bg-secondary sm:block">My FYNX</Link>
+      <span className="hidden min-[360px]:inline"><ThemeToggle /></span><EcosystemSwitch align="right" />
+    </nav>
   </header>;
 }
 
+function SyncRecovery({ uid, view }: { uid: string; view: DeskView }) {
+  const conflict = view.phase === "conflict";
+  const [failed, setFailed] = useState(false);
+  const resume = async () => {
+    if (conflict) {
+      try {
+        const remote = await profileCopy.read(uid);
+        if (!remote || !writeDevice(uid, remote)) throw Error();
+      } catch { setFailed(true); return; }
+    }
+    window.location.reload();
+  };
+  return <><TopBar /><main className="mx-auto max-w-md space-y-4 px-5 py-12">
+    <h1 className="text-2xl font-semibold">{conflict ? "Two devices changed this demo" : "We couldn’t check your portfolio"}</h1>
+    <p className="text-sm leading-relaxed text-muted-foreground">{conflict
+      ? "Trading paused to protect your account. Download this device’s version before loading the saved portfolio. Loading it replaces the unsynced changes here."
+      : "Your existing balance is protected. Check your connection or sign in again to finish setting up your account."}</p>
+    {conflict && view.save && <a href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(view.save))}`} download="fynx-demo-backup.json" className="block text-sm underline">Download this demo</a>}
+    {failed && <p role="alert" className="text-sm">Unable to load your saved demo. This copy is unchanged.</p>}
+    <button type="button" onClick={() => void resume()} className="w-full rounded-md bg-primary px-4 py-3 font-medium text-primary-foreground">{conflict ? "Replace with saved portfolio" : "Try again"}</button>
+    <Link to="/account" className="block py-3 text-center text-sm underline">My FYNX account</Link>
+  </main></>;
+}
+
 function PlanForm({ first, onStart }: { first?: DemoPlan; onStart: (p: DemoPlan) => void }) {
-  const [size, setSize] = useState(first?.size ?? 10_000), [mode, setMode] = useState<DemoMode>(first?.mode ?? "free"), rules = demoRules({ size, mode: "challenge" });
+  const [size, setSize] = useState(first?.size ?? 100_000), [mode, setMode] = useState<DemoMode>(first?.mode ?? "free"), rules = demoRules({ size, mode: "challenge" });
   const card = (on: boolean) => cn("rounded-lg border p-4 text-left transition", on ? "border-foreground bg-secondary" : "hover:border-foreground/40");
   return <div className="space-y-6">
     <fieldset><legend className="text-sm font-medium">Demo balance</legend><div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">{DEMO_SIZES.map(s => <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)} className={cn("rounded-lg border py-3 font-mono text-sm", size === s ? "border-foreground bg-primary text-primary-foreground" : "hover:border-foreground/40")}>${s / 1000}K</button>)}</div></fieldset>
@@ -178,12 +232,12 @@ function Trades({ desk, state, profitOf, onOpen, onEdit, onNew }: { desk: DemoDe
   const run = async (key: string, job: () => Promise<unknown>, done: string) => { setBusy(key); try { await job(); toast.success(done); } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); } };
   const closeAll = () => run("all", async () => { const failed: string[] = []; for (const p of state.positions) await desk.close(p.id).catch(e => failed.push(errorText(e))); if (failed.length) throw Error(failed[0]); }, "All trades closed.");
   const btn = "rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-40", name = (s: string) => desk.marketOf(s)?.symbol ?? s, px = (s: string, p: number) => formatPrice(p, desk.digitsOf(s));
-  const total = state.positions.reduce((t, p) => t + (profitOf(p) ?? 0), 0);
+  const total = state.positions.some(p => profitOf(p) === null) ? null : state.positions.reduce((t, p) => t + (profitOf(p) ?? 0), 0);
   if (!state.positions.length && !state.orders.length) return <div className="grid h-full min-h-[180px] place-items-center p-6 text-center"><div><p className="font-medium">No open trades</p><p className="mt-1 text-sm text-muted-foreground">Tap Sell or Buy on the chart, or set up an order with a stop and target.</p><button type="button" className="mt-4 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground lg:hidden" onClick={onNew}>New order</button></div></div>;
   return <div>
-    {state.positions.length > 0 && <div className="flex items-center justify-between border-b px-3 py-2 text-sm"><span>{state.positions.length} open <span className={cn("ml-1 font-mono font-semibold", tone(total))}>{signed(total)}</span></span><button type="button" className={btn} disabled={!!busy} onClick={() => void closeAll()}>Close all</button></div>}
+    {state.positions.length > 0 && <div className="flex items-center justify-between border-b px-3 py-2 text-sm"><span>{state.positions.length} open <span className={cn("ml-1 font-mono font-semibold", tone(total ?? 0))}>{total === null ? "—" : signed(total)}</span></span><button type="button" className={btn} disabled={!!busy} onClick={() => void closeAll()}>Close all</button></div>}
     <ul aria-label="Open trades">{state.positions.map(p => { const pl = profitOf(p), q = desk.view.snapshot?.quotes[p.symbol], m = desk.marketOf(p.symbol); return <li key={p.id} className="border-b px-3 py-3">
-      <div className="flex items-start justify-between gap-3"><button type="button" className="min-w-0 text-left" onClick={() => m && onOpen(m)}><span className="block text-sm font-semibold">{name(p.symbol)} <span className={p.side === "buy" ? "text-blue-600 dark:text-blue-400" : "text-red-600 dark:text-red-400"}>{p.side === "buy" ? "buy" : "sell"} {p.lots}</span></span><span className="block font-mono text-xs tabular-nums text-muted-foreground">{px(p.symbol, p.entryPrice)} → {q ? px(p.symbol, p.side === "buy" ? q.bid : q.ask) : "—"}</span></button><span className={cn("font-mono text-base font-semibold tabular-nums", pl === null ? "" : tone(pl))}>{pl === null ? "—" : signed(pl)}</span></div>
+      <div className="flex items-start justify-between gap-3"><button type="button" className="min-w-0 text-left" onClick={() => m && onOpen(m)}><span className="block text-sm font-semibold">{name(p.symbol)} <span className={p.side === "buy" ? "trade-buy rounded px-1 text-xs" : "trade-sell rounded px-1 text-xs"}>{p.side === "buy" ? "buy" : "sell"} {p.lots}</span></span><span className="block font-mono text-xs tabular-nums text-muted-foreground">{px(p.symbol, p.entryPrice)} → {q ? px(p.symbol, p.side === "buy" ? q.bid : q.ask) : "—"}</span></button><span className={cn("font-mono text-base font-semibold tabular-nums", pl === null ? "" : tone(pl))}>{pl === null ? "—" : signed(pl)}</span></div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Stop {p.stopLoss === undefined ? "off" : px(p.symbol, p.stopLoss)} · Target {p.takeProfit === undefined ? "off" : px(p.symbol, p.takeProfit)}</span><span className="flex gap-2"><button type="button" className={btn} onClick={() => onEdit(p.id)}>Edit</button><button type="button" className={btn} disabled={!!busy} aria-label={`Close ${name(p.symbol)}`} onClick={() => void run(p.id, () => desk.close(p.id), `${name(p.symbol)} closed.`)}>Close</button></span></div>
     </li>; })}</ul>
     {state.orders.length > 0 && <><h3 className="border-b bg-secondary/50 px-3 py-2 text-xs font-medium text-muted-foreground">Waiting orders</h3><ul aria-label="Waiting orders">{state.orders.map(o => <li key={o.id} className="flex items-center justify-between gap-3 border-b px-3 py-3"><span className="min-w-0"><span className="block text-sm font-semibold">{name(o.symbol)} <span className="font-normal">{o.side} {o.type} {o.lots}</span></span><span className="block font-mono text-xs text-muted-foreground">at {px(o.symbol, o.price)}</span></span><button type="button" className={btn} disabled={!!busy} onClick={() => void run(o.id, () => desk.cancel(o.id), "Order cancelled.")}>Cancel</button></li>)}</ul></>}

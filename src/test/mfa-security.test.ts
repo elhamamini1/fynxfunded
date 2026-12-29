@@ -1,9 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const fake = vi.hoisted(() => ({ auth: { currentUser: { uid: "owner" } as any }, call: vi.fn(), read: vi.fn() }));
+const fake = vi.hoisted(() => ({ auth: { currentUser: { uid: "owner" } as any }, call: vi.fn(), read: vi.fn(), preference: vi.fn(), write: vi.fn() }));
 vi.mock("@/lib/firebase", () => ({ auth: fake.auth, db: {}, functions: {}, isFirebaseConfigured: true }));
 vi.mock("firebase/functions", () => ({ httpsCallable: () => fake.call }));
-vi.mock("firebase/firestore", async importOriginal => ({ ...await importOriginal<any>(), doc: (_: any, ...parts: string[]) => parts.join("/"), getDocFromServer: fake.read }));
-import { mfaStatus } from "../services/security";
+vi.mock("firebase/firestore", async importOriginal => ({ ...await importOriginal<any>(), doc: (_: any, ...parts: string[]) => parts.join("/"), getDocFromServer: fake.read,
+  getDoc: fake.preference, setDoc: fake.write, collection: (_: unknown, ...parts: string[]) => parts.join("/"),
+  getDocs: async () => ({ size: 2 }), serverTimestamp: () => "server-time",
+}));
+import { getSecuritySettings, mfaStatus, setActiveSessionCount } from "../services/security";
 const pending = (suffix = "") => Object.assign(new Error("Server verification is awaiting activation." + suffix), { code: "functions/failed-precondition" });
 beforeEach(() => { vi.clearAllMocks(); fake.auth.currentUser = { uid: "owner" }; fake.read.mockResolvedValue({ data: () => ({ twoFactorEnabled: false }) }); });
 it.each(["", " [400]"])("allows only server-confirmed non-MFA users with SDK suffix %s", async suffix => {
@@ -27,4 +30,19 @@ it("rejects expired and malformed grants", async () => {
 it("ignores results from an account replaced during verification", async () => {
   fake.call.mockImplementation(async () => { fake.auth.currentUser = { uid: "other" }; return { data: { required: false, verified: true } }; });
   await expect(mfaStatus()).rejects.toThrow("account changed");
+});
+
+it("never overwrites concurrent session counts when the first sign-in reads missing alert settings", async () => {
+  fake.call.mockResolvedValue({ data: { required: false, verified: true } });
+  fake.preference.mockImplementationOnce(async () => {
+    await setActiveSessionCount("owner");
+    return { exists: () => false, data: () => undefined };
+  });
+  expect(await getSecuritySettings("owner")).toMatchObject({ loginAlertsEnabled: false });
+  expect(fake.call).toHaveBeenCalledWith({ action: "status" });
+  const count = { activeSessions: 2, lastSecurityUpdate: "server-time" };
+  expect(fake.write.mock.calls).toEqual([
+    ["users/owner/security/settings", count, { merge: true }],
+    ["users/owner", count, { merge: true }],
+  ]);
 });

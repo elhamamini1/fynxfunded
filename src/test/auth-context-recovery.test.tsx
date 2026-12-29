@@ -44,6 +44,12 @@ describe('auth context session publication', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/trade/access?account=example'));
   });
+  it('keeps the instrument after a provider redirect fails on mobile', async () => {
+    mock.handleRedirectResult.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+    const next = '?next=%2Ftrade%2Fdemo%3Fm%3DFX%253AEURUSD';
+    show('/signup' + next);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login' + next));
+  });
   it('returns signup delivery state without publishing the unverified identity', async () => {
     mock.signUp.mockResolvedValue({ ...customer, emailVerified: false, verificationEmailSent: false }); show('/signup');
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));

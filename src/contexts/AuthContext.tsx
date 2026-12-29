@@ -2,7 +2,7 @@
 // AUTH CONTEXT — React provider wrapping AuthService
 // ═══════════════════════════════════════════════════════════
 
-import { authDestinationFromSearch } from "@/lib/auth-destination";
+import { authDestinationFromSearch, loginPath } from "@/lib/auth-destination";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { authService, type SignupResult } from "@/services/auth";
@@ -42,7 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         navigate(authDestinationFromSearch(window.location.search) || (import.meta.env.DEV && import.meta.env.VITE_FYNX_TRADE_DEV === "true" ? "/trade" : "/dashboard"), { replace: true });
       }
     }).catch((error) => {
-      if (!cancelled) navigate("/login", { replace: true, state: { message: mapFirebaseError(error) } });
+      const next = authDestinationFromSearch(window.location.search);
+      if (!cancelled) navigate(next ? loginPath(next) : "/login", { replace: true, state: { message: mapFirebaseError(error) } });
     });
     return () => { cancelled = true; };
   }, [navigate]);

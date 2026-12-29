@@ -9,7 +9,7 @@ import { movers, useMarketList } from "./market-list";
 
 type View = "mine" | "movers" | Exclude<MarketGroup, "Tokens">;
 const VIEWS: readonly [View, string][] = [["mine", "My list"], ["movers", "Movers"], ["Forex", "Forex"], ["Stocks", "Stocks"], ["Indices", "Indices"], ["Commodities", "Commodities"], ["Crypto", "Crypto"]];
-const green = "text-emerald-600 dark:text-emerald-400", red = "text-red-600 dark:text-red-400";
+const rising = "text-foreground font-semibold", falling = "text-foreground/80";
 
 export default function MarketsPanel({ desk, view, current, active, onPick, onSearch }: { desk: DemoDesk; view: DeskView; current: string; active: boolean; onPick: (m: Market) => void; onSearch: () => void }) {
   const [show, setShow] = useState<View>("mine"), [limit, setLimit] = useState(60), list = useMarketList(active), last = useRef(new Map<string, { price: number; up: boolean | null }>());
@@ -21,7 +21,7 @@ export default function MarketsPanel({ desk, view, current, active, onPick, onSe
     return <li key={m.id} className={cn("flex items-center border-b", m.id === current && "bg-secondary")}>
       <button type="button" onClick={() => onPick(m)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none">
         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{m.symbol}</span><span className="block truncate text-xs text-muted-foreground">{m.name}</span></span>
-        {price ? <span className="shrink-0 text-right font-mono tabular-nums"><span className={cn("block text-[13px]", up === null ? "" : up ? green : red)}>{formatPrice(price, digits)}</span>{info.change !== undefined ? <span className={cn("block text-xs", Math.abs(info.change) < 0.005 ? "text-muted-foreground" : info.change > 0 ? green : red)}>{Math.abs(info.change) < 0.005 ? "" : info.change > 0 ? "+" : "−"}{Math.abs(info.change).toFixed(2)}%</span> : <span className="block text-xs text-muted-foreground">{q ? formatPrice(q.quote.ask, digits) : ""}</span>}</span> : <span className="text-xs text-muted-foreground">{m.closeOnly ? "Chart only" : "Waiting"}</span>}
+        {price ? <span className="shrink-0 text-right font-mono tabular-nums"><span className={cn("block text-[13px]", up === null ? "" : up ? rising : falling)}>{up !== null && <span aria-label={up ? "Rising" : "Falling"} className="mr-1 text-[10px]">{up ? "▴" : "▾"}</span>}{formatPrice(price, digits)}</span>{info.change !== undefined ? <span className={cn("block text-xs", Math.abs(info.change) < 0.005 ? "text-muted-foreground" : info.change > 0 ? rising : falling)}>{Math.abs(info.change) < 0.005 ? "" : info.change > 0 ? "+" : "−"}{Math.abs(info.change).toFixed(2)}%</span> : <span className="block text-xs text-muted-foreground">{q ? formatPrice(q.quote.ask, digits) : ""}</span>}</span> : <span className="text-xs text-muted-foreground">{m.closeOnly ? "Chart only" : "Waiting"}</span>}
       </button>
       <button type="button" aria-pressed={on} aria-label={on ? `Remove ${m.symbol} from my list` : `Add ${m.symbol} to my list`} className="grid h-11 w-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground" onClick={() => { rememberToken(m); desk.toggleWatch(m.id); }}><Star size={16} className={on ? "fill-current text-foreground" : ""} /></button>
     </li>;

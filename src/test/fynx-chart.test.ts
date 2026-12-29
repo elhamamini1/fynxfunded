@@ -60,7 +60,7 @@ describe("indicators", () => {
     expect(vwap([c(0, 1, 1, 1, 1, 0)])).toEqual([null]);
   });
   it("repairs saved settings", () => {
-    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#4c8dff" }]);
+    expect(cleanIndicators([{ id: "a", kind: "ema", params: [9999], color: "red" }, { id: "b", kind: "nope", params: [] }])).toEqual([{ id: "a", kind: "ema", params: [21], color: "#c8c8c8" }]);
     expect(cleanIndicators("x")).toBeNull();
   });
 });
@@ -90,7 +90,7 @@ describe("drawings", () => {
     const line: Drawing = { id: "a", tool: "hline", points: [{ t: 1, p: 2 }], color: "#ffffff", width: 2 };
     saveDrawings("HL:BTC", [line]);
     expect(loadDrawings("HL:BTC")).toEqual([line]); expect(loadDrawings("HL:ETH")).toEqual([]);
-    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#4c8dff", width: 6 }]);
+    expect(cleanDrawings([{ ...line, tool: "trend" }, { ...line, tool: "zzz" }, null, { ...line, color: "x", width: 99 }])).toEqual([{ ...line, color: "#ffffff", width: 6 }]);
     saveDrawings("HL:BTC", []); expect(localStorage.getItem("fynx-chart-drawings:HL:BTC")).toBeNull();
   });
 });

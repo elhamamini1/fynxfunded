@@ -311,9 +311,69 @@
   }
 }
 
-/* FYNX Trade terminal: gold brand accents (matches /trade) and a deeper trading-desk background. */
-/* FYNX Trade uses the site's black and white; only slightly darker panels, and a little more contrast for small figures. */
-.dark .fynx-terminal, .fynx-terminal.dark { --background: 0 0% 2%; --card: 0 0% 4%; --muted-foreground: 0 0% 62%; }
+/* FYNXnews Trade. Preserve direction with fill, outline, signs and chart patterns. */
+:is(.fynx-terminal, .trade-auth, .trade-welcome) {
+  accent-color: hsl(var(--foreground));
+  -webkit-tap-highlight-color: hsl(var(--foreground) / .09);
+  --ring: var(--foreground);
+  --destructive: var(--foreground);
+  --destructive-foreground: var(--background);
+}
+.dark :is(.fynx-terminal, .trade-auth, .trade-welcome) {
+  --background: 0 0% 2%;
+  --card: 0 0% 5%;
+  --foreground: 0 0% 100%;
+  --primary: 0 0% 100%;
+  --primary-foreground: 0 0% 0%;
+  --muted-foreground: 0 0% 68%;
+  --border: 0 0% 20%;
+}
+.light :is(.fynx-terminal, .trade-auth, .trade-welcome) {
+  --background: 0 0% 100%;
+  --card: 0 0% 99%;
+  --foreground: 0 0% 0%;
+  --primary: 0 0% 0%;
+  --primary-foreground: 0 0% 100%;
+  --muted-foreground: 0 0% 35%;
+  --border: 0 0% 82%;
+}
+:is(.fynx-terminal, .trade-auth, .trade-welcome) :focus-visible {
+  outline: 2px solid hsl(var(--foreground));
+  outline-offset: 2px;
+}
+:is(.fynx-terminal, .trade-auth, .trade-welcome) ::selection {
+  color: hsl(var(--background));
+  background: hsl(var(--foreground));
+}
+.trade-auth > * { min-width: 0; overflow-wrap: anywhere; }
+.trade-auth :is(button[type="submit"], [aria-busy] button, summary) { min-height: 44px; }
+.trade-auth summary { align-content: center; }
+/* Keep the page stable when iPhone Safari opens its keyboard in either orientation. */
+@media (pointer: coarse), (max-width: 639px) {
+  .trade-auth input,
+  .fynx-terminal :is(input, select, textarea) { font-size: max(16px, 1rem); }
+  .trade-auth :is(button, input, summary) { scroll-margin-block: 1rem; }
+}
+.trade-auth svg path[fill] { fill: currentColor; }
+:is(.fynx-terminal, .trade-auth, .trade-welcome) input::placeholder { color: hsl(var(--muted-foreground)); }
+:is(.fynx-terminal, .trade-auth, .trade-welcome) input:-webkit-autofill {
+  -webkit-text-fill-color: hsl(var(--foreground));
+  -webkit-box-shadow: 0 0 0 3rem hsl(var(--card)) inset;
+}
+.trade-auth [role="alert"] {
+  text-align: left;
+  border-left: 3px solid currentColor;
+  padding: .625rem .875rem;
+  background: hsl(var(--secondary));
+}
+.trade-buy, .trade-sell { border: 1px solid hsl(var(--foreground)); }
+.trade-buy { color: hsl(var(--background)); background: hsl(var(--foreground)); }
+.trade-sell { color: hsl(var(--foreground)); background: hsl(var(--card)); }
+button.trade-sell:enabled:hover { background: hsl(var(--accent)); }
+button.trade-buy:enabled:hover { background: hsl(var(--foreground) / .86); }
+.trade-risk-bar {
+  background: repeating-linear-gradient(120deg, currentColor 0 3px, transparent 3px 5px);
+}
 
 /* Terminal tables become cards on phones and tablets (no duplicated markup). */
 @media (max-width: 1023px) {

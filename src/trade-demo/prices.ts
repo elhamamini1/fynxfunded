@@ -1,5 +1,5 @@
 import { loadMids, loadPools, loadRates, type FeedDeps } from "@/trade-chart/feeds";
-import { FOREX_MARKETS, isCross, marketFromId, KRAKEN_FX, USD_LEGS } from "@/trade-chart/markets";
+import { FOREX_MARKETS, isCross, KRAKEN_FX, USD_LEGS } from "@/trade-chart/markets";
 import type { Market } from "@/trade-chart/types";
 
 /**
@@ -10,13 +10,10 @@ import type { Market } from "@/trade-chart/types";
 export type PriceBook = Map<string, { price: number; time: number }>;
 
 const EVERY = { mids: 5_000, rates: 10_000, pools: 25_000 } as const;
-/** While the chart sends live prices for a market, slower polled prices are ignored for this long. */
-const CHART_WINS_MS = 20_000;
-
 export class DemoPrices {
   readonly book: PriceBook = new Map();
   private timers: ReturnType<typeof setInterval>[] = [];
-  private chartAt = new Map<string, number>();
+  private midsAt = 0; private ratesAt = 0;
   private mids: Record<string, number> = {}; private legs: Record<string, number> = {};
   private stopped = false;
   /** Set when a source fails, cleared when it answers again. */
@@ -34,34 +31,40 @@ export class DemoPrices {
   /** Asks every source once now (after coming back to the page, or when a new market is opened). */
   async refresh() { await Promise.allSettled([this.readMids(), this.readRates(), this.readPools()]); if (!this.stopped) this.onPrices(); }
 
-  /** The live chart's own price for a market. A once-a-day official rate is not a price to trade on. */
-  fromChart(id: string, price: number) { const now = this.now(); if (!(price > 0) || marketFromId(id)?.closeOnly) return; this.chartAt.set(id, now); this.book.set(id, { price, time: now }); this.onPrices(); }
-
   private now() { return (this.deps.now ?? Date.now)(); }
-  private put(id: string, price: number | null | undefined) {
+  private put(id: string, price: number | null | undefined, time = this.now()) {
     if (!price || !(price > 0) || !Number.isFinite(price)) return;
-    const now = this.now(); if (now - (this.chartAt.get(id) ?? -Infinity) < CHART_WINS_MS) return;
-    this.book.set(id, { price, time: now });
+    if (!Number.isFinite(time) || time > this.now() + 1000 || time < (this.book.get(id)?.time ?? 0)) return;
+    this.book.set(id, { price, time });
   }
   private async readMids() {
-    this.mids = await loadMids(this.deps);
-    for (const m of this.wanted()) if (m.provider === "hyperliquid") this.put(m.id, this.mids[m.code]);
+    const requested = this.now(), mids = await loadMids(this.deps);
+    if (requested < this.midsAt) return;
+    this.mids = mids; this.midsAt = requested;
+    for (const m of this.wanted()) if (m.provider === "hyperliquid") this.put(m.id, this.mids[m.code], requested);
     this.crosses();
   }
   private async readRates() {
     const r = await loadRates(this.deps), usd: Record<string, number> = { USD: 1 };
     for (const [ccy, leg] of Object.entries(USD_LEGS)) { const p = r.pairs[leg.code]; if (leg.provider === "kraken" && p) { const mid = (p[0] + p[1]) / 2; usd[ccy] = leg.inverse ? 1 / mid : mid; } }
-    this.legs = usd;
+    if (r.time < this.ratesAt || r.time > this.now() + 1000) return;
+    this.legs = usd; this.ratesAt = r.time;
     for (const m of FOREX_MARKETS) {
       const p = r.pairs[m.code];
-      if (KRAKEN_FX.has(m.code)) this.put(m.id, p ? (p[0] + p[1]) / 2 : null); 
+      if (KRAKEN_FX.has(m.code)) this.put(m.id, p ? (p[0] + p[1]) / 2 : null, r.time);
     }
     this.crosses();
   }
   /** Pairs worked out from two dollar prices, like their charts. */
   private crosses() {
     const yen = this.mids[USD_LEGS.JPY.code], usd = { ...this.legs, ...(yen ? { JPY: 1 / yen } : {}) };
-    for (const m of FOREX_MARKETS) if (isCross(m.code)) { const a = usd[m.code.slice(0, 3)] ?? (m.code.startsWith("USD") ? 1 : 0), b = usd[m.code.slice(3)] ?? (m.code.endsWith("USD") ? 1 : 0); if (a && b) this.put(m.id, a / b); }
+    // A fresh yen quote cannot make an old pound or euro quote current.
+    const at = (ccy: string) => ccy === "USD" ? Infinity : ccy === "JPY" ? this.midsAt : this.ratesAt;
+    for (const m of FOREX_MARKETS) if (isCross(m.code)) {
+      const base = m.code.slice(0, 3), quote = m.code.slice(3);
+      const a = usd[base] ?? (base === "USD" ? 1 : 0), b = usd[quote] ?? (quote === "USD" ? 1 : 0);
+      if (a && b) this.put(m.id, a / b, Math.min(at(base), at(quote)));
+    }
   }
   private async readPools() {
     const list = this.wanted().filter(m => m.provider === "gecko"); if (!list.length) return;

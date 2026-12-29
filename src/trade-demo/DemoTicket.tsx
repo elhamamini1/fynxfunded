@@ -22,7 +22,7 @@ export default function DemoTicket({ desk, market, balance, freeMargin, disabled
   const volume = parseAmount(lots) ?? 0, input: TicketInput = { type, lots: volume, price: parseAmount(price), stop: parseAmount(stop), target: parseAmount(target), unit };
   const ready = !!q && !!usd && volume >= 0.01 && (type === "market" || input.price !== null);
   const plan = (side: Side) => (ready ? orderPrices(side, input, q!.spec, q!.quote, usd!) : null), buy = plan("buy"), sell = plan("sell");
-  const digits = q?.demo.digits ?? 2, unitName = market.id.startsWith("FX:") ? market.symbol.slice(0, 3) : market.group === "Crypto" || market.group === "Tokens" ? market.symbol.split(/[\s/]/)[0] : market.group === "Stocks" ? "shares" : "units";
+  const digits = q?.demo.digits ?? 2, unitName = market.id.startsWith("FX:") ? market.symbol.slice(0, 3) : market.group === "Crypto" || market.group === "Tokens" ? market.symbol.split(/[\s/]/)[0] : market.group === "Stocks" ? "share equivalents" : "units";
   let margin: number | null = null; if (q && volume) try { margin = marginUsd(q.spec, volume, { ...(desk.view.snapshot?.quotes ?? {}), [q.quote.symbol]: q.quote }); } catch { margin = null; }
   const riskOne = () => {
     if (!q || !usd || !input.stop) return;
@@ -61,11 +61,11 @@ export default function DemoTicket({ desk, market, balance, freeMargin, disabled
     </fieldset>
     <dl className="space-y-1.5 rounded-lg border p-3 text-xs">
       {figure("Trade value", q && usd && volume ? money(((q.quote.bid + q.quote.ask) / 2) * volume * q.spec.contractSize * usd) : "—")}
-      {figure(`Margin needed (1:${q?.spec.leverage ?? "—"})`, margin === null ? "—" : money(margin), margin !== null && margin > freeMargin ? "text-red-500" : "")}
+      {figure(`Margin needed (1:${q?.spec.leverage ?? "—"})`, margin === null ? "—" : money(margin), margin !== null && margin > freeMargin ? "font-bold underline decoration-dashed underline-offset-4" : "")}
       {figure("Free margin", money(freeMargin))}
       {(["buy", "sell"] as const).map(side => { const p = side === "buy" ? buy : sell; if (!p || !q || !usd || (p.stopLoss === undefined && p.takeProfit === undefined)) return null; const at = (v?: number) => v === undefined ? "off" : `${formatPrice(v, digits)} (${signed(resultAt(side, p.entry, v, q.spec, volume, usd))})`; return <div key={side} className="border-t pt-1.5">{figure(`${side === "buy" ? "Buy" : "Sell"} stop`, at(p.stopLoss))}{figure(`${side === "buy" ? "Buy" : "Sell"} target`, at(p.takeProfit))}</div>; })}
     </dl>
-    <div className="grid grid-cols-2 gap-2">{(["sell", "buy"] as const).map(side => <button key={side} type="button" disabled={!ready || disabled || !!busy} onClick={() => void send(side)} className={cn("rounded-lg py-3 font-semibold text-white transition active:scale-[.98] disabled:opacity-40", side === "sell" ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700")}>{side === "sell" ? "Sell" : "Buy"}{type === "market" ? "" : ` ${type}`}<span className="block font-mono text-xs font-normal tabular-nums">{q ? formatPrice(type === "market" ? (side === "sell" ? q.quote.bid : q.quote.ask) : input.price ?? NaN, digits) : "Waiting for a price"}</span></button>)}</div>
+    <div className="grid grid-cols-2 gap-2">{(["sell", "buy"] as const).map(side => <button key={side} type="button" disabled={!ready || disabled || !!busy} onClick={() => void send(side)} className={cn("rounded-lg py-3 font-semibold transition active:scale-[.98] disabled:opacity-40", side === "sell" ? "trade-sell" : "trade-buy")}>{side === "sell" ? "Sell" : "Buy"}{type === "market" ? "" : ` ${type}`}<span className="block font-mono text-xs font-normal tabular-nums">{q ? formatPrice(type === "market" ? (side === "sell" ? q.quote.bid : q.quote.ask) : input.price ?? NaN, digits) : "Waiting for a price"}</span></button>)}</div>
     <p className="text-[11px] leading-relaxed text-muted-foreground">Demo money. The spread and leverage are typical examples, not the terms of a funded account.</p>
     <PriceAlerts desk={desk} market={market} digits={digits} />
   </div>;

@@ -9,7 +9,7 @@ import { money, reasonText, signed, time, tone } from "./format";
 import { balanceLine, byMarket, dealsCsv } from "./results";
 import { historyFigures } from "./ticket";
 
-const PERIODS = [[1, "24 hours"], [7, "7 days"], [30, "30 days"], [0, "All"]] as const;
+const PERIODS = [[1, "24 hours"], [7, "7 days"], [30, "30 days"], [90, "3 months"], [180, "6 months"], [365, "1 year"], [0, "All"]] as const;
 
 function BalanceChart({ line }: { line: number[] }) {
   const lo = Math.min(...line), hi = Math.max(...line), start = line[0], end = line[line.length - 1], y = (v: number) => 74 - ((v - lo) / (hi - lo || 1)) * 68;

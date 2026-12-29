@@ -9,7 +9,7 @@ import { TF_SECONDS, type Market, type Timeframe } from "@/trade-chart/types";
 import { catchUp, type MissedBars } from "./catchup";
 import { DemoPrices } from "./prices";
 import { demoMarket, demoRules, marketIdOf, quoteOf, specOf, symbolOf, type DemoMarket, type DemoPlan } from "./specs";
-import { isDeviceKey, profileCopy, readDevice, saveInterest, trimmed, writeDevice, type CloudCopy, type DemoSave, type PriceAlert } from "./storage";
+import { DemoConflict, isDeviceKey, profileCopy, readDevice, revisionOf, saveInterest, trimmed, writeDevice, type CloudCopy, type DemoSave, type PriceAlert } from "./storage";
 
 /**
  * One trader's demo account: FYNX's own trading engine (LocalVenue) running in
@@ -19,7 +19,7 @@ export const WATCH_DEFAULT = ["FX:EURUSD", "FX:GBPUSD", "FX:USDJPY", "HL:xyz:GOL
 /** Free prices refresh every 5–25 seconds; older than this is not traded on. */
 export const MAX_PRICE_AGE_MS = 90_000;
 
-export interface DeskView { phase: "loading" | "setup" | "ready"; save: DemoSave | null; snapshot: Snapshot | null; /** Sources that do not answer right now. */ failing: string[]; synced: boolean; version: number }
+export interface DeskView { phase: "loading" | "setup" | "ready" | "unavailable" | "conflict"; save: DemoSave | null; snapshot: Snapshot | null; /** Sources that do not answer right now. */ failing: string[]; sync: "saved" | "saving" | "offline" | "unsaved"; version: number }
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 13)}`;
 
@@ -33,11 +33,14 @@ export class DemoDesk {
   private listeners = new Set<() => void>();
   private open = new Map<string, Market>();
   private timer?: ReturnType<typeof setInterval>; private cloudTimer?: ReturnType<typeof setTimeout>;
+  private unlisten?: () => void;
+  private writing?: string;
+  private localOK = true;
   private busy = false; private closed = false; private catching = false;
   /** Bars missed while away could not load yet: keep the old "checked until" time and try again. */
   private owed = false; private retryAt = 0;
   private eventListeners = new Set<(e: EngineEvent[], away: boolean) => void>();
-  view: DeskView = { phase: "loading", save: null, snapshot: null, failing: [], synced: true, version: 0 };
+  view: DeskView = { phase: "loading", save: null, snapshot: null, failing: [], sync: "saving", version: 0 };
 
   constructor(readonly uid: string, private deps: FeedDeps & { cloud?: CloudCopy; interest?: typeof saveInterest; now?: () => number } = {}) {
     this.prices = new DemoPrices(() => this.markets(), () => this.onPrices(), deps);
@@ -45,19 +48,49 @@ export class DemoDesk {
   private now = () => (this.deps.now ?? Date.now)();
   private get cloud() { return this.deps.cloud ?? profileCopy; }
 
-  async start() {
-    const local = readDevice(this.uid), remote = await Promise.race([this.cloud.read(this.uid).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 6000))]);
+  async start(first?: DemoPlan) {
+    const local = readDevice(this.uid);
+    let remote: DemoSave | null = null, online = true, timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      remote = await Promise.race([this.cloud.read(this.uid), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error("Timeout")), 8000);
+      })]);
+    } catch { online = false; } finally { clearTimeout(timer); }
     if (this.closed) return;
-    // Whichever copy changed last is the account.
-    this.save = !local ? remote : !remote ? local : remote.updatedAt > local.updatedAt ? remote : local;
+    if (!online && !local) { this.show({ phase: "unavailable" }); return; }
+    // Old clients had only a timestamp. Keep a newer legacy device copy, or resume
+    // an unsent edit only if the profile is still on the revision that it edited.
+    if (local && online && local.pendingFrom && local.pendingFrom !== revisionOf(remote) && revisionOf(local) !== revisionOf(remote)) {
+      this.save = local; this.conflict(); return;
+    }
+    if (local && (!online || !remote || local.pendingFrom === revisionOf(remote) || (!local.revision && !remote.revision && local.updatedAt > remote.updatedAt))) {
+      this.save = local;
+      if (online && revisionOf(local) !== revisionOf(remote)) {
+        this.save = { ...local, pendingFrom: revisionOf(remote), revision: local.revision || crypto.randomUUID() };
+        this.syncSoon();
+      }
+    } else {
+      this.save = remote;
+      if (remote) this.localOK = writeDevice(this.uid, remote);
+    }
+    this.show({ sync: !online ? "offline" : this.save?.pendingFrom ? "saving" : "saved" });
     this.build(); this.prices.start();
-    if (typeof window !== "undefined") { window.addEventListener("storage", this.other); document.addEventListener("visibilitychange", this.seen); window.addEventListener("pagehide", this.flush); }
+    this.unlisten = this.cloud.listen?.(this.uid, this.receive, () => this.failed());
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", this.other); document.addEventListener("visibilitychange", this.seen);
+      window.addEventListener("online", this.flush); window.addEventListener("pagehide", this.flush);
+    }
     this.timer = setInterval(() => void this.step(), 2000);
-    if (this.save) await this.returnTo(); else this.show({ phase: "setup" });
+    if (this.save) await this.returnTo();
+    else if (first) await this.begin(first);
+    else this.show({ phase: "setup" });
   }
   stop() {
-    this.closed = true; clearInterval(this.timer); this.prices.stop(); this.flush();
-    if (typeof window !== "undefined") { window.removeEventListener("storage", this.other); document.removeEventListener("visibilitychange", this.seen); window.removeEventListener("pagehide", this.flush); }
+    this.closed = true; clearInterval(this.timer); this.unlisten?.(); this.prices.stop(); this.flush();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", this.other); document.removeEventListener("visibilitychange", this.seen);
+      window.removeEventListener("online", this.flush); window.removeEventListener("pagehide", this.flush);
+    }
   }
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   onEvents(l: (e: EngineEvent[], away: boolean) => void) { this.eventListeners.add(l); return () => { this.eventListeners.delete(l); }; }
@@ -68,7 +101,7 @@ export class DemoDesk {
   /** Opens a new demo account; an existing one is replaced. */
   async begin(plan: DemoPlan) {
     const now = this.now(), watch = this.save?.watch.length ? this.save.watch : WATCH_DEFAULT;
-    this.save = { v: 1, plan, state: newAccount(`demo_${now.toString(36)}`, demoRules(plan), now), markets: {}, watch, updatedAt: now, checkedAt: now };
+    this.save = { openedAt: now, pendingFrom: this.save?.pendingFrom ?? revisionOf(this.save), v: 1, plan, state: newAccount(`demo_${now.toString(36)}`, demoRules(plan), now), markets: {}, watch, updatedAt: now, checkedAt: now };
     this.build(); this.keep(this.save.state); this.show({ phase: "ready", snapshot: null }); await this.prices.refresh(); await this.step();
   }
 
@@ -76,9 +109,10 @@ export class DemoDesk {
     this.specs = {}; this.demos.clear(); this.venue = null; this.push = null;
     if (!this.save) return;
     for (const d of Object.values(this.save.markets)) this.add(d);
+    const account = this.save.state.accountId;
     const store: AccountStore = {
       load: async () => this.save?.state ?? null,
-      save: async (state, expected) => { if (!this.save || (this.save.state.sequence !== expected && expected !== -1)) throw new EngineError("conflict", "The account changed in another window. Try again."); this.keep(state); },
+      save: async (state, expected) => { if (!this.save || this.closed || this.view.phase === "conflict" || account !== this.save.state.accountId || (this.save.state.sequence !== expected && expected !== -1)) throw new EngineError("conflict", "The account changed in another window. Try again."); this.keep(state); },
     };
     this.venue = new LocalVenue(this.specs, store, async () => demoRules(this.save!.plan), { maxQuoteAgeMs: MAX_PRICE_AGE_MS }, this.now, newId);
     // Markets join while the page is open, so quotes go straight into the venue's book.
@@ -87,21 +121,70 @@ export class DemoDesk {
     this.feed();
   }
   private keep(state: AccountState) {
-    if (!this.save) return;
-    this.save = trimmed({ ...this.save, state, updatedAt: this.now() });
-    writeDevice(this.uid, this.save); this.syncSoon();
+    if (this.save) this.change(trimmed({ ...this.save, state }));
   }
-  private syncSoon() { clearTimeout(this.cloudTimer); this.cloudTimer = setTimeout(this.flush, 4000); }
+  private change(next: DemoSave) {
+    if (this.closed || this.view.phase === "conflict") return;
+    this.save = { ...next, revision: crypto.randomUUID(), pendingFrom: next.pendingFrom ?? revisionOf(this.save), updatedAt: this.now() };
+    this.localOK = writeDevice(this.uid, this.save);
+    this.show({ sync: "saving" });
+    this.syncSoon();
+  }
+  private syncSoon() {
+    if (this.cloudTimer === undefined) this.cloudTimer = setTimeout(this.flush, 750);
+  }
+  private failed() {
+    if (!this.closed) this.show({ sync: this.localOK ? "offline" : "unsaved" });
+  }
+  private conflict() {
+    clearTimeout(this.cloudTimer);
+    this.show({ phase: "conflict", sync: this.localOK ? "offline" : "unsaved" });
+  }
+  /** Never resolve two conflicting trades by picking the device with the faster clock. */
   private flush = () => {
-    if (this.cloudTimer === undefined || !this.save) return;
     clearTimeout(this.cloudTimer); this.cloudTimer = undefined;
-    this.cloud.write(this.uid, this.save).then(() => { if (!this.closed && !this.view.synced) this.show({ synced: true }); }, () => { if (!this.closed && this.view.synced) this.show({ synced: false }); });
+    if (!this.save?.pendingFrom || this.writing || this.view.phase === "conflict") return;
+    const { pendingFrom, ...payload } = this.save;
+    const sent = this.writing = revisionOf(payload);
+    this.cloud.write(this.uid, payload, pendingFrom).then(() => {
+      this.writing = undefined;
+      if (!this.save || this.view.phase === "conflict" || this.save.pendingFrom !== pendingFrom) return;
+      const more = revisionOf(this.save) !== sent;
+      this.save = { ...this.save, pendingFrom: more ? sent : undefined };
+      // Another tab may already have a newer local edit while this transaction was running.
+      if (revisionOf(readDevice(this.uid)) === revisionOf(this.save)) this.localOK = writeDevice(this.uid, this.save);
+      if (more) this.flush();
+      else if (!this.closed) this.show({ sync: "saved" });
+    }, err => {
+      this.writing = undefined;
+      if (err instanceof DemoConflict) this.conflict();
+      else this.failed();
+    });
   };
-  /** Another tab of this account saved: use its copy. */
-  private other = (e: StorageEvent) => { if (!isDeviceKey(this.uid, e.key)) return; const s = readDevice(this.uid); if (s && s.updatedAt > (this.save?.updatedAt ?? 0)) { this.save = s; for (const d of Object.values(s.markets)) this.add(d); if (!this.venue) this.build(); void this.step(); } };
+  retrySync() { if (this.save?.pendingFrom) { this.show({ sync: "saving" }); this.flush(); } }
+  private receive = (next: DemoSave) => {
+    if (this.closed || this.view.phase === "conflict") return;
+    const incoming = revisionOf(next);
+    if (this.writing === incoming || this.save?.pendingFrom === incoming) return;
+    if (this.save?.pendingFrom && incoming !== revisionOf(this.save)) { this.conflict(); return; }
+    if (incoming === revisionOf(this.save) && !this.save?.pendingFrom) {
+      if (this.view.sync !== "saved") this.show({ sync: "saved" });
+      return;
+    }
+    this.save = next; this.build();
+    this.localOK = writeDevice(this.uid, next);
+    this.show({ sync: "saved", phase: "ready", snapshot: null });
+    void this.step();
+  };
+  /** Other tabs publish their changes here only after the server accepts the revision. */
+  private other = (e: StorageEvent) => {
+    if (!isDeviceKey(this.uid, e.key)) return;
+    const next = readDevice(this.uid);
+    if (next && !next.pendingFrom && next.updatedAt >= (this.save?.updatedAt ?? 0)) this.receive(next);
+  };
   private seen = () => { if (document.visibilityState === "visible") void this.returnTo(); else { this.mark(); this.flush(); } };
   /** Remembers until when prices were checked. */
-  private mark() { if (this.save && !this.catching && !this.owed) { this.save = { ...this.save, checkedAt: this.now() }; writeDevice(this.uid, this.save); } }
+  private mark() { if (this.save && this.view.phase === "ready" && !this.catching && !this.owed) { this.save = { ...this.save, checkedAt: this.now() }; writeDevice(this.uid, this.save); } }
 
   /* ---------------------------------------------------------------- markets and prices */
 
@@ -119,11 +202,11 @@ export class DemoDesk {
   toggleWatch(id: string) {
     if (!this.save) return;
     const watch = this.save.watch.includes(id) ? this.save.watch.filter(w => w !== id) : [id, ...this.save.watch].slice(0, 60);
-    this.save = { ...this.save, watch, updatedAt: this.now() }; writeDevice(this.uid, this.save); this.syncSoon(); this.show({}); void this.prices.refresh();
+    this.change({ ...this.save, watch }); void this.prices.refresh();
   }
   /** The contract and price of a market, or null until its first price arrives. */
   quote(m: Market): { demo: DemoMarket; spec: InstrumentSpec; quote: Quote } | null {
-    const p = this.prices.book.get(m.id); if (!p) return null;
+    const p = this.prices.book.get(m.id); if (!p || this.now() - p.time >= MAX_PRICE_AGE_MS) return null;
     const symbol = symbolOf(m), demo = this.demos.get(symbol) ?? demoMarket(m, p.price);
     return { demo, spec: this.specs[symbol] ?? specOf(demo), quote: quoteOf(demo, p.price, p.time) };
   }
@@ -136,7 +219,7 @@ export class DemoDesk {
 
   private alertListeners = new Set<(a: PriceAlert, m: Market) => void>();
   onAlert(l: (a: PriceAlert, m: Market) => void) { this.alertListeners.add(l); return () => { this.alertListeners.delete(l); }; }
-  private setAlerts(alerts: PriceAlert[]) { if (!this.save) return; this.save = { ...this.save, alerts, updatedAt: this.now() }; writeDevice(this.uid, this.save); this.syncSoon(); this.show({}); }
+  private setAlerts(alerts: PriceAlert[]) { if (!this.save) return; this.change({ ...this.save, alerts }); }
   addAlert(m: Market, price: number) {
     const now = this.prices.book.get(m.id)?.price, all = this.save?.alerts ?? [];
     if (!now) throw new EngineError("no_quote", `No price for ${m.symbol} right now. Try again in a moment.`);
@@ -163,12 +246,12 @@ export class DemoDesk {
   }
   /** One engine step: fills, stops, targets, limits, figures. */
   private async step() {
-    if (!this.venue || !this.save || this.busy || this.catching || this.closed) return;
+    if (!this.venue || !this.save || this.busy || this.catching || this.closed || this.view.phase === "conflict") return;
     const now = this.now(), visible = typeof document === "undefined" || document.visibilityState === "visible";
     if (visible && now >= this.retryAt && (this.owed || now - this.save.checkedAt > 120_000)) { void this.returnTo(); return; }
     this.busy = true;
     try {
-      const s = await this.venue.snapshot(this.save.state.accountId); if (this.closed || !this.save) return;
+      const venue = this.venue, s = await venue.snapshot(this.save.state.accountId); if (this.closed || !this.save || this.venue !== venue || this.isConflicted()) return;
       // "Checked" only counts while prices really arrive for everything the account holds.
       const fresh = this.held(this.save).every(symbol => { const q = this.venue!.quotes[symbol]; return !!q && now - q.time < 45_000; });
       if (visible && fresh && !this.owed) this.save = { ...this.save, checkedAt: now };
@@ -178,9 +261,10 @@ export class DemoDesk {
     finally { this.busy = false; }
   }
 
+  private isConflicted() { return this.view.phase === "conflict"; }
   /** Plays the bars missed while the page was closed or in the background. */
   private async returnTo() {
-    const save = this.save; if (!save || this.catching) return;
+    const save = this.save; if (!save || this.catching || this.isConflicted()) return;
     const now = this.now(), gap = (now - save.checkedAt) / 1000, held = this.held(save);
     this.catching = true; let failed = false;
     try {
@@ -203,8 +287,8 @@ export class DemoDesk {
       }
     } finally {
       this.catching = false; this.owed = failed; this.retryAt = failed ? this.now() + 30_000 : 0;
-      if (!failed && !this.closed && this.save) { this.save = { ...this.save, checkedAt: now }; writeDevice(this.uid, this.save); }
-      if (!this.closed) { this.show({ phase: "ready" }); await this.step(); }
+      if (!failed && !this.closed && this.save && !this.isConflicted()) { this.save = { ...this.save, checkedAt: now }; writeDevice(this.uid, this.save); }
+      if (!this.closed && !this.isConflicted()) { this.show({ phase: "ready" }); await this.step(); }
     }
   }
   private held(s: DemoSave) { return [...new Set([...s.state.positions, ...s.state.orders].map(p => p.symbol))]; }
@@ -212,8 +296,13 @@ export class DemoDesk {
   /* ---------------------------------------------------------------- orders */
 
   private async run(job: (v: LocalVenue, id: string) => Promise<Snapshot>): Promise<Snapshot> {
-    if (!this.venue || !this.save || this.catching) throw new EngineError("not_ready", "The demo account is still loading. Try again in a moment.");
-    try { const s = await job(this.venue, this.save.state.accountId); this.show({ snapshot: s }); return s; }
+    if (!this.venue || !this.save || this.catching || this.isConflicted()) throw new EngineError("not_ready", "The demo account is still loading. Try again in a moment.");
+    try {
+      const venue = this.venue, s = await job(venue, this.save.state.accountId);
+      if (this.venue !== venue || this.isConflicted()) throw new EngineError("conflict", "This demo changed on another device. Review your positions before continuing.");
+      this.show({ snapshot: s });
+      return s;
+    }
     catch (e) { throw e instanceof EngineError ? new EngineError(e.code, this.plain(e.message)) : e; }
   }
   /** Engine messages use internal names: show the trader's. */

@@ -15,7 +15,7 @@ export default function Hours() {
     <div data-testid="session-strip"><ul className="space-y-5">{TRADING_CENTRES.map(c => {
       const s = now ? centreStatus(c, now) : null, spans = s ? openSpans(c, s.localTime, mins) : [];
       return <li key={c.id}><div className="mb-2 flex items-baseline justify-between gap-4 text-[15px]"><span className="font-semibold">{c.city}</span><span className="tabular-nums text-muted-foreground">{s ? `${s.localTime}, ${s.open ? `closes in ${formatMinutes(s.minutesToChange!)}` : s.minutesToChange !== null ? `opens in ${formatMinutes(s.minutesToChange)}` : "closed"}` : " "}</span></div>
-        <div className="relative h-7 bg-secondary" aria-hidden="true">{spans.map(([from, to]) => <i key={from} className={cn("absolute inset-y-0", s?.open ? "bg-foreground" : "bg-foreground/35")} style={{ left: `${from / 14.4}%`, width: `${(to - from) / 14.4}%` }} />)}{now && <i className="absolute -inset-y-1 w-0.5 bg-[#f0b429]" style={{ left: `${mins / 14.4}%` }} />}</div></li>;
+        <div className="relative h-7 bg-secondary" aria-hidden="true">{spans.map(([from, to]) => <i key={from} className={cn("absolute inset-y-0", s?.open ? "bg-foreground" : "bg-foreground/35")} style={{ left: `${from / 14.4}%`, width: `${(to - from) / 14.4}%` }} />)}{now && <i className="absolute -inset-y-1 w-0.5 bg-foreground ring-1 ring-background" style={{ left: `${mins / 14.4}%` }} />}</div></li>;
     })}</ul><div className="mt-3 flex justify-between text-[13px] tabular-nums text-muted-foreground" aria-hidden="true">{["00:00", "06:00", "12:00", "18:00", "24:00"].map(t => <span key={t}>{t}</span>)}</div></div>
   </div></section>;
 }

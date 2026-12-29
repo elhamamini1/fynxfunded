@@ -1,3 +1,4 @@
+import { pens } from "./ink";
 import { TF_SECONDS, type Anchor, type Candle, type Drawing, type Timeframe, type ToolId } from "./types";
 
 /** Drawing tools: definitions, time/position maths, hit tests and saving. The engine paints them. */
@@ -20,7 +21,7 @@ export const TOOLS: readonly ToolSpec[] = [
   { id: "text", label: "Text", clicks: 1, hint: "Tap where the note goes" },
 ];
 export const toolSpec = (id: ToolId) => TOOLS.find(t => t.id === id)!;
-export const DRAW_COLORS = ["#4c8dff", "#f5b942", "#2fc08b", "#f0616d", "#a98bff", "#5cc8d7", "#8794a8"] as const;
+export const DRAW_COLORS = pens.map(p => p.id);
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618] as const;
 
 /** Position of a time on the bar axis (whole numbers are bars; past the ends it continues at the bar size). */

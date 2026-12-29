@@ -39,6 +39,23 @@ describe('authenticated customer and private Funded access', () => {
     localStorage.setItem('fynx-demo:someone', '{}'); demo(); expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Ftrade%2Fdemo'); cleanup(); localStorage.clear();
     mock.user = user('customer'); demo(); expect(screen.getByText('Demo')).toBeVisible(); expect(mock.access).not.toHaveBeenCalled();
   });
+  it.each([false, true])('keeps a trailing-slash demo URL on the Trade account path, returning %s', returning => {
+    mock.user = null;
+    if (returning) localStorage.setItem('fynx-demo:prior', '{}');
+    const suffix = '?m=HL%3Axyz%3ANVDA&panel=portfolio';
+    try {
+      render(<MemoryRouter initialEntries={['/trade/demo/' + suffix]}><Where /><Routes>
+        <Route path="/trade/demo" element={<ProtectedRoute accountOnly welcomeNew><p>Demo</p></ProtectedRoute>} />
+        <Route path="*" element={null} />
+      </Routes></MemoryRouter>);
+      expect(screen.getByTestId('location').textContent).toBe(
+        (returning ? '/login' : '/signup') + '?next=' + encodeURIComponent('/trade/demo' + suffix),
+      );
+      expect(mock.access).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem('fynx-demo:prior');
+    }
+  });
   it('redirects authenticated customers to their account when private access is denied', async () => {
     mock.access.mockRejectedValue(Object.assign(new Error('Private access only'), { code: 'functions/permission-denied' }));
     render(tree());

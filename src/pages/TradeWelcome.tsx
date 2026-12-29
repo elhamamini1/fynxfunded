@@ -17,11 +17,11 @@ import Tour from "./trade-welcome/Tour";
 import { CHARTS, DEMO, FUNDED, chartOf, ghost, h2, primary, ring, wrap } from "./trade-welcome/shared";
 
 /**
- * Public home of FYNX Trade, in black and white. The first screen is the
+ * Public home of FYNXnews Trade, in black and white. The first screen is the
  * market itself: real prices (api/market.js) and a pretend trade on them. When
  * prices do not arrive it shows the terminal, never made-up numbers.
  */
-const PARTNER_MAIL = "mailto:support@fynxfunded.com?subject=FYNX%20Trade%20partnership";
+const PARTNER_MAIL = "mailto:support@fynxfunded.com?subject=FYNXnews%20Trade%20partnership";
 const range = (sizes: number[]) => `$${Math.min(...sizes) / 1000}K to $${Math.max(...sizes) / 1000}K`;
 const TRADED_PAIRS = FOREX_MARKETS.filter(m => !m.closeOnly).length;
 const LOGIN = `/login?next=${encodeURIComponent(DEMO)}`;
@@ -30,8 +30,8 @@ const nav = [["Platform", "#platform"], ["Demo or funded", "#demo"], ["Markets",
 const faqs = [
   { q: "Can I place trades today?", a: "Yes, on a demo account. Orders, stops and loss limits work on every market with demo money. Trading on FYNX Funded accounts is not open yet: it switches on account by account once FYNX connects its licensed price feed." },
   { q: "Is the demo free?", a: "Yes. You need a free FYNX login. Demo money has no value and cannot be paid out." },
-  { q: "Do I need to download anything?", a: "No. FYNX Trade runs in your web browser on computer, tablet and phone." },
-  { q: "What can I trade?", a: `${TRADED_PAIRS} forex pairs, US stocks, stock indices, gold, silver, oil and gas, hundreds of cryptocurrencies, and tokens from decentralised exchanges. ${FOREX_MARKETS.length - TRADED_PAIRS} less common forex pairs have charts with one official price a day.` },
+  { q: "Do I need to download anything?", a: "No. FYNXnews Trade runs in your web browser on a computer, tablet or phone. Sign in with the same account and check that your portfolio has synced before switching devices." },
+  { q: "What can I trade?", a: `${TRADED_PAIRS} forex pairs, US stock contracts, stock indices, gold, silver, oil and gas, hundreds of cryptocurrencies, and tokens from decentralised exchanges. ${FOREX_MARKETS.length - TRADED_PAIRS} less common forex pairs have charts with one official price a day.` },
   { q: "Does passing the practice challenge give me a funded account?", a: "No. It uses the same targets and limits as phase 1 of the 2-phase program so you can see if you are ready. A funded account comes from passing a FYNX Funded challenge." },
   { q: "Where do the prices come from?", a: "From public markets: Kraken, Hyperliquid, GeckoTerminal and the European Central Bank. Stocks, indices, commodities and crypto are contracts that follow the real market. Prices can differ from a broker's." },
   { q: "Is the money on a funded account real?", a: "FYNX Funded evaluation and funded-stage accounts are simulated. Balances are virtual. Payout eligibility depends on your accepted agreement." },
@@ -39,17 +39,17 @@ const faqs = [
 
 export default function TradeWelcome() {
   const [menu, setMenu] = useState(false);
-  return <div className="min-h-screen bg-background text-foreground antialiased">
+  return <div className="trade-welcome min-h-screen bg-background text-foreground antialiased">
     <a href="#trade-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to main content</a>
     <header className="sticky top-0 z-50 border-b bg-background">
-      <div className={cn(wrap, "flex h-16 items-center justify-between gap-4")}>
+      <div className={cn(wrap, "flex h-16 items-center justify-between gap-1 sm:gap-4")}>
         <TradeMark />
-        <nav className="hidden items-center gap-7 lg:flex" aria-label="FYNX Trade">{nav.map(([text, href]) => <a key={href} href={href} className={cn("py-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground", ring)}>{text}</a>)}</nav>
+        <nav className="hidden items-center gap-7 lg:flex" aria-label="FYNXnews Trade">{nav.map(([text, href]) => <a key={href} href={href} className={cn("py-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground", ring)}>{text}</a>)}</nav>
         <div className="flex items-center gap-2">
           <Link to={LOGIN} className={cn("hidden px-3 py-3 text-[15px] font-medium hover:underline lg:block", ring)}>Log in</Link>
           <span className="hidden sm:block"><ThemeToggle /></span>
           <span className="hidden sm:block"><EcosystemSwitch align="right" /></span>
-          <Link to={DEMO} className={cn(primary, "min-h-[44px] px-4 text-[14px]")}>Free demo</Link>
+          <Link to={DEMO} className={cn(primary, "min-h-[44px] whitespace-nowrap px-2 text-[13px] sm:px-4 sm:text-sm")}>Free demo</Link>
           <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={menu ? "Close menu" : "Open menu"} className={cn("-mr-2.5 grid h-11 w-11 place-items-center lg:hidden", ring)}>{menu ? <X size={24} /> : <Menu size={24} />}</button>
         </div>
       </div>
@@ -59,9 +59,9 @@ export default function TradeWelcome() {
     <main id="trade-main" tabIndex={-1} className="focus:outline-none">
       <div className={cn(wrap, "grid gap-x-16 gap-y-6 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.25fr_1fr] lg:items-end lg:pb-12")}>
         <h1 className="text-[clamp(2.9rem,6.4vw,5.5rem)] font-semibold leading-[.95] tracking-[-0.055em]">Every market. <span className="block">One terminal.</span></h1>
-        <div><p className="max-w-lg text-[17px] leading-relaxed text-muted-foreground">Forex, stocks, indices, commodities and crypto on one chart in your browser. Practice with demo money first.</p>
+        <div><p className="max-w-lg text-[17px] leading-relaxed text-muted-foreground">Start with $100,000 in virtual money. Practice stock contracts, crypto and forex in your browser, then follow your portfolio on iPhone or computer.</p>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:flex"><Link to={DEMO} className={cn(primary, "px-3 sm:px-6")}>Start free demo</Link><Link to={CHARTS} className={cn(ghost, "px-3 sm:px-6")}>Open live charts</Link></div>
-          <p className="mt-4 text-[13px] text-muted-foreground">Demo trading is open. Trading on funded accounts opens soon.</p></div>
+          <p className="mt-4 text-[13px] text-muted-foreground">Free with a verified FYNX login. Funded trading is paused.</p></div>
       </div>
       <MarketStage />
       <Tour />
@@ -83,7 +83,7 @@ export default function TradeWelcome() {
 function Paths() {
   const paths = [
     { name: "Demo account", big: "Free", dark: false, cta: <Link to={DEMO} className={cn(primary, "mt-8 w-full")}>Open a demo account</Link>, rows: [["Balance", `${range(DEMO_SIZES)} demo money`], ["Rules", "None, or practice the challenge limits"], ["Payouts", "None"], ["Trading", "Open now"]] },
-    { name: "FYNX Funded", big: "One-time fee", dark: true, cta: <Link to="/challenges" className={cn("mt-8 inline-flex min-h-[48px] w-full items-center justify-center border border-current px-6 text-[15px] font-semibold hover:opacity-75", ring)}>See the rules and sizes</Link>, rows: [["Balance", `${range(marketingPlans.map(p => p.accountValue))} simulated account`], ["Rules", "Target, daily loss and maximum loss"], ["Payouts", "Possible at the funded stage, under your agreement"], ["Trading", "Opens soon"]] },
+    { name: "FYNX Funded", big: "One-time fee", dark: true, cta: <Link to="/challenges" className={cn("mt-8 inline-flex min-h-[48px] w-full items-center justify-center border border-current px-6 text-[15px] font-semibold hover:opacity-75", ring)}>See the rules and sizes</Link>, rows: [["Balance", `${range(marketingPlans.map(p => p.accountValue))} simulated account`], ["Rules", "Target, daily loss and maximum loss"], ["Payouts", "Possible at the funded stage, under your agreement"], ["Trading", "Paused"]] },
   ];
   return <section id="demo" className="scroll-mt-16 border-b" aria-labelledby="demo-title"><div className={cn(wrap, "py-16 lg:py-24")}>
     <h2 id="demo-title" className={h2}>Practice first. Then prove it.</h2>
@@ -97,7 +97,7 @@ function Paths() {
 
 const GROUPS: { group: MarketGroup; text: string; examples: [string, string][] }[] = [
   { group: "Forex", text: `${TRADED_PAIRS} pairs: majors and crosses`, examples: [["EUR/USD", "FX:EURUSD"], ["GBP/JPY", "FX:GBPJPY"], ["USD/CAD", "FX:USDCAD"]] },
-  { group: "Stocks", text: "US companies, open around the clock", examples: [["Nvidia", "HL:xyz:NVDA"], ["Apple", "HL:xyz:AAPL"], ["Tesla", "HL:xyz:TSLA"]] },
+  { group: "Stocks", text: "Contracts linked to US companies", examples: [["Nvidia", "HL:xyz:NVDA"], ["Apple", "HL:xyz:AAPL"], ["Tesla", "HL:xyz:TSLA"]] },
   { group: "Indices", text: "The big stock indices", examples: [["US500", "HL:xyz:SP500"], ["US100", "HL:xyz:XYZ100"]] },
   { group: "Commodities", text: "Metals and energy", examples: [["Gold", "HL:xyz:GOLD"], ["Silver", "HL:xyz:SILVER"], ["Oil", "HL:xyz:CL"]] },
   { group: "Crypto", text: "Hundreds of coins, day and night", examples: [["Bitcoin", "HL:BTC"], ["Ethereum", "HL:ETH"], ["Solana", "HL:SOL"]] },
@@ -142,7 +142,7 @@ function Family() {
   return <section id="fynx" className="scroll-mt-16" aria-labelledby="fynx-title"><div className={cn(wrap, "py-16 lg:py-24")}>
     <div className="flex flex-wrap items-end justify-between gap-6"><h2 id="fynx-title" className={h2}>One FYNX, connected.</h2><a href={ALL_PRODUCTS} className={cn("inline-flex min-h-[44px] items-center gap-1.5 text-[15px] font-semibold underline decoration-foreground/40 underline-offset-[6px]", ring)}>All FYNX products<ArrowUpRight size={16} aria-hidden="true" /></a></div>
     <ul className="mt-9 grid border-t sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-4" data-testid="fynx-platforms">{ECOSYSTEM.filter(p => p.id !== "trade").map(p => { const cls = cn("flex min-h-[76px] flex-col justify-center border-b py-3 hover:underline", ring), body = <><span className="text-[17px] font-semibold tracking-[-0.01em]">{p.name}</span><span className="text-[13px] text-muted-foreground">{p.text}</span></>; return <li key={p.id}>{p.href.startsWith("/") ? <Link to={p.href} className={cls}>{body}</Link> : <a href={p.href} className={cls}>{body}</a>}</li>; })}</ul>
-    <div id="partners" className="mt-12 flex flex-wrap items-center justify-between gap-6 border border-foreground/40 p-6 sm:p-8"><div className="max-w-2xl"><h3 className="text-2xl font-semibold tracking-[-0.03em]">Run your firm on FYNX Trade.</h3><p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">For prop firms and brokers who want a browser terminal with evaluation rules built in.</p></div><a href={PARTNER_MAIL} className={cn(ghost, "w-full sm:w-auto")}>Talk about a partnership</a></div>
+    <div id="partners" className="mt-12 flex flex-wrap items-center justify-between gap-6 border border-foreground/40 p-6 sm:p-8"><div className="max-w-2xl"><h3 className="text-2xl font-semibold tracking-[-0.03em]">Run your firm on FYNXnews Trade.</h3><p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">For prop firms and brokers who want a browser terminal with evaluation rules built in.</p></div><a href={PARTNER_MAIL} className={cn(ghost, "w-full sm:w-auto")}>Talk about a partnership</a></div>
   </div></section>;
 }
 

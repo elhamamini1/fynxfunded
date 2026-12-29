@@ -158,17 +158,17 @@ export interface IndicatorSpec {
 }
 
 export const INDICATORS: readonly IndicatorSpec[] = [
-  { kind: "ema", label: "EMA", about: "Moving average that reacts faster", pane: "price", params: [{ label: "Length", value: 21, min: 1, max: 500 }], color: "#4c8dff" },
-  { kind: "sma", label: "SMA", about: "Simple moving average", pane: "price", params: [{ label: "Length", value: 50, min: 1, max: 500 }], color: "#f5b942" },
-  { kind: "bb", label: "Bollinger Bands", about: "Average with volatility bands", pane: "price", params: [{ label: "Length", value: 20, min: 2, max: 200 }, { label: "Width", value: 2, min: 0.5, max: 5, step: 0.5 }], color: "#7c9cff" },
-  { kind: "vwap", label: "VWAP", about: "Average price by volume, per UTC day", pane: "price", params: [], color: "#e06cc4" },
-  { kind: "supertrend", label: "Supertrend", about: "Trend line that flips sides", pane: "price", params: [{ label: "ATR length", value: 10, min: 2, max: 100 }, { label: "Factor", value: 3, min: 0.5, max: 10, step: 0.5 }], color: "#2fc08b" },
-  { kind: "ichimoku", label: "Ichimoku Cloud", about: "Trend, support and resistance cloud", pane: "price", params: [{ label: "Conversion", value: 9, min: 2, max: 100 }, { label: "Base", value: 26, min: 2, max: 200 }, { label: "Span B", value: 52, min: 2, max: 300 }], color: "#5cc8d7" },
-  { kind: "volume", label: "Volume", about: "How much traded in each bar", pane: "price", params: [], color: "#8794a8" },
-  { kind: "rsi", label: "RSI", about: "Momentum from 0 to 100", pane: "own", params: [{ label: "Length", value: 14, min: 2, max: 100 }], color: "#a98bff" },
-  { kind: "macd", label: "MACD", about: "Momentum from two averages", pane: "own", params: [{ label: "Fast", value: 12, min: 2, max: 100 }, { label: "Slow", value: 26, min: 3, max: 200 }, { label: "Signal", value: 9, min: 2, max: 50 }], color: "#4c8dff" },
-  { kind: "stoch", label: "Stochastic", about: "Close within the recent range", pane: "own", params: [{ label: "%K", value: 14, min: 2, max: 100 }, { label: "Smooth", value: 3, min: 1, max: 20 }, { label: "%D", value: 3, min: 1, max: 20 }], color: "#5cc8d7" },
-  { kind: "atr", label: "ATR", about: "Average size of a bar", pane: "own", params: [{ label: "Length", value: 14, min: 2, max: 100 }], color: "#f08a5d" },
+  { kind: "ema", label: "EMA", about: "Moving average that reacts faster", pane: "price", params: [{ label: "Length", value: 21, min: 1, max: 500 }], color: "#c8c8c8" },
+  { kind: "sma", label: "SMA", about: "Simple moving average", pane: "price", params: [{ label: "Length", value: 50, min: 1, max: 500 }], color: "#ffffff" },
+  { kind: "bb", label: "Bollinger Bands", about: "Average with volatility bands", pane: "price", params: [{ label: "Length", value: 20, min: 2, max: 200 }, { label: "Width", value: 2, min: 0.5, max: 5, step: 0.5 }], color: "#acacac" },
+  { kind: "vwap", label: "VWAP", about: "Average price by volume, per UTC day", pane: "price", params: [], color: "#e0e0e0" },
+  { kind: "supertrend", label: "Supertrend", about: "Trend line that flips sides", pane: "price", params: [{ label: "ATR length", value: 10, min: 2, max: 100 }, { label: "Factor", value: 3, min: 0.5, max: 10, step: 0.5 }], color: "#f1f1f1" },
+  { kind: "ichimoku", label: "Ichimoku Cloud", about: "Trend, support and resistance cloud", pane: "price", params: [{ label: "Conversion", value: 9, min: 2, max: 100 }, { label: "Base", value: 26, min: 2, max: 200 }, { label: "Span B", value: 52, min: 2, max: 300 }], color: "#ffffff" },
+  { kind: "volume", label: "Volume", about: "How much traded in each bar", pane: "price", params: [], color: "#999999" },
+  { kind: "rsi", label: "RSI", about: "Momentum from 0 to 100", pane: "own", params: [{ label: "Length", value: 14, min: 2, max: 100 }], color: "#ffffff" },
+  { kind: "macd", label: "MACD", about: "Momentum from two averages", pane: "own", params: [{ label: "Fast", value: 12, min: 2, max: 100 }, { label: "Slow", value: 26, min: 3, max: 200 }, { label: "Signal", value: 9, min: 2, max: 50 }], color: "#c8c8c8" },
+  { kind: "stoch", label: "Stochastic", about: "Close within the recent range", pane: "own", params: [{ label: "%K", value: 14, min: 2, max: 100 }, { label: "Smooth", value: 3, min: 1, max: 20 }, { label: "%D", value: 3, min: 1, max: 20 }], color: "#ffffff" },
+  { kind: "atr", label: "ATR", about: "Average size of a bar", pane: "own", params: [{ label: "Length", value: 14, min: 2, max: 100 }], color: "#f1f1f1" },
 ];
 
 export const indicatorSpec = (kind: IndicatorKind) => INDICATORS.find(i => i.kind === kind)!;

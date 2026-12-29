@@ -107,7 +107,7 @@ describe("the demo account", () => {
     expect(d.view.save!.state.positions).toHaveLength(0);
   });
   it("does not trade pairs that only have one official price a day", async () => {
-    const zar = M("FX:USDZAR"), d = await desk(); await d.begin({ size: 5_000, mode: "free" }); d.focus(zar); d.prices.fromChart(zar.id, 16.7);
+    const zar = M("FX:USDZAR"), d = await desk(); await d.begin({ size: 5_000, mode: "free" }); d.focus(zar); await d.prices.refresh();
     expect(d.quote(zar)).toBeNull(); await expect(d.place(zar, { side: "buy", type: "market", lots: 0.01 } as never)).rejects.toThrow("one official price a day");
   });
   it("keeps the account on the device and in the profile, and opens the newest copy", async () => {

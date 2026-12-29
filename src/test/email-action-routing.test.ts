@@ -17,3 +17,26 @@ describe('shared auth email routing',()=>{
  });
  it('does not redirect incomplete links',()=>expect(emailActionRedirect('mode=resetPassword')).toBeNull());
 });
+
+describe('FYNXnews Trade verification callbacks', () => {
+  const throughHandler = (url: string, mode = 'verifyEmail') => {
+    const redirect = new URL(emailActionRedirect(query(mode, url))!);
+    return new URL(redirect.searchParams.get('continueUrl')!);
+  };
+  it('retains the originating login host, market and portfolio, stripping unrelated state', () => {
+    const next = '/trade/demo/?m=HL%3Axyz%3ANVDA&panel=portfolio&email=ignored&code=ignored';
+    const url = throughHandler('https://www.fynxfunded.com/login?junk=ignored&next=' + encodeURIComponent(next));
+    expect(url.origin + url.pathname).toBe('https://www.fynxfunded.com/login');
+    expect(Array.from(url.searchParams.entries())).toEqual([['next', '/trade/demo?m=HL%3Axyz%3ANVDA&panel=portfolio']]);
+  });
+  it.each(['https://other.example/login', 'https://fynxfunded.com.evil.example/login', 'https://other.example@fynxfunded.com/login', 'https://fynxfunded.com/signup', 'http://www.fynxfunded.com/login'])('does not use a callback from %s', host => {
+    expect(throughHandler(host + '?next=%2Ftrade%2Fdemo').href).toBe('https://fynxfunded.com/login');
+  });
+  it('leaves recovery flows alone and omits arbitrary nested destinations', () => {
+    const login = 'https://www.fynxfunded.com/login?next=';
+    for (const next of ['/trade/access', '/dashboard', '//other.example', '/trade/demo#code']) {
+      expect(throughHandler(login + encodeURIComponent(next)).href).toBe('https://fynxfunded.com/login');
+    }
+    expect(throughHandler(login + '%2Ftrade%2Fdemo', 'recoverEmail').href).toBe('https://fynxfunded.com/login');
+  });
+});

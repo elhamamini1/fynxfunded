@@ -89,26 +89,17 @@ function setLocal(userId: string, data: Partial<UserSecuritySettings>) {
   localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(all));
 }
 
-async function ensureSettingsDoc(userId: string): Promise<UserSecuritySettings> {
+export async function getSecuritySettings(userId: string): Promise<UserSecuritySettings> {
   assertAuthed(userId);
   if (!isFirebaseConfigured || !firebaseDb) return getLocal(userId);
 
   await mfaStatus();
-  const ref = settingsRef(userId);
-  const snap = await getDoc(ref);
-  if (snap.exists()) return fromDoc(snap.data());
-
-  await setDoc(ref, {
-    loginAlertsEnabled: false,
-    activeSessions: 0,
-    lastSecurityUpdate: serverTimestamp(),
-    createdAt: serverTimestamp(),
-  });
-  return DEFAULT_SETTINGS;
-}
-
-export async function getSecuritySettings(userId: string): Promise<UserSecuritySettings> {
-  return ensureSettingsDoc(userId);
+  const snap = await getDoc(settingsRef(userId));
+  assertAuthed(userId);
+  // Session counting can create settings while this read is in flight. A missing
+  // snapshot means local defaults only. Replacing the document could reset the
+  // count or preferences and would try to change server-owned metadata.
+  return fromDoc(snap.data());
 }
 
 export function watchSecuritySettings(userId: string, cb: (settings: UserSecuritySettings) => void): Unsubscribe {
@@ -117,7 +108,7 @@ export function watchSecuritySettings(userId: string, cb: (settings: UserSecurit
     return () => undefined;
   }
   return onSnapshot(settingsRef(userId), async (snap) => {
-    if (!snap.exists()) cb(await ensureSettingsDoc(userId));
+    if (!snap.exists()) cb(await getSecuritySettings(userId));
     else cb(fromDoc(snap.data()));
   });
 }

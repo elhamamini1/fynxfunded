@@ -9,7 +9,7 @@ beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false }))));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const show = () => render(<MemoryRouter initialEntries={["/trade"]}><TradeWelcome /></MemoryRouter>);
 
-describe("FYNX Trade welcome page", () => {
+describe("FYNXnews Trade welcome page", () => {
   it("sends every demo button to the demo terminal", () => {
     show();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Every market. One terminal.");
@@ -73,7 +73,7 @@ describe("FYNX Trade welcome page", () => {
 
   it("is honest about what is open and what is not", () => {
     show();
-    expect(screen.getByText("Demo trading is open. Trading on funded accounts opens soon.")).toBeInTheDocument();
+    expect(screen.getByText("Free with a verified FYNX login. Funded trading is paused.")).toBeInTheDocument();
     expect(screen.getByText(/Trading on FYNX Funded accounts is not open yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Do I need to download anything?" }));
     expect(screen.getByText(/runs in your web browser/)).toBeInTheDocument();
@@ -83,10 +83,10 @@ describe("FYNX Trade welcome page", () => {
 });
 
 describe("ecosystem switch", () => {
-  it("links FYNX Trade and marks the current platform", () => {
+  it("links FYNXnews Trade and marks the current platform", () => {
     render(<MemoryRouter initialEntries={["/trade"]}><EcosystemSwitch /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "FYNX Ecosystem" }));
-    expect(screen.getByText("FYNX Trade").closest("[aria-current]")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("FYNXnews Trade").closest("[aria-current]")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: /FYNX Funded/ })).toHaveAttribute("href", "/");
   });
 });

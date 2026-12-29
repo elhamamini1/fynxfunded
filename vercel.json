@@ -245,7 +245,15 @@
     },
     {
       "source": "/trade",
-      "destination": "/index.html"
+      "destination": "/seo/trade.html"
+    },
+    {
+      "source": "/trade/demo",
+      "destination": "/seo/trade-demo.html"
+    },
+    {
+      "source": "/trade/charts",
+      "destination": "/seo/trade-charts.html"
     },
     {
       "source": "/trade/:path*",

@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { cn } from "@/lib/utils";
 import { compact, formatPrice } from "./bars";
 import { DRAW_COLORS, loadDrawings, saveDrawings, TOOLS, toolSpec } from "./drawings";
+import { pens, penFor } from "./ink";
 import { ChartEngine, type HoverInfo } from "./engine";
 import { FeedError, loadBars, subscribe, type FeedState } from "./feeds";
 import { indicatorSpec, INDICATORS, indicatorTitle } from "./indicators";
@@ -199,7 +200,7 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
       <div className="hidden w-11 shrink-0 flex-col border-r lg:flex [&_button]:h-8" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical"><div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1 [scrollbar-width:thin]">{toolButtons}</div><div className="flex shrink-0 flex-col items-center gap-0.5 border-t py-1">{toolSettings}</div></div>
       <div className="relative min-w-0 flex-1">
         <div ref={host} tabIndex={0} role="group" aria-label={`${market.symbol} price chart, ${tf} bars. Arrow keys scroll, plus and minus zoom.`} className="absolute inset-0 select-none overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [-webkit-touch-callout:none] [-webkit-user-select:none]" />
-        <Legend market={market} tf={tf} feed={status === "ready" ? feed : null} replaying={replay.on} indicators={prefs.indicators} bind={f => { hover.current = f; }} digits={() => engine.current?.priceDigits ?? 2} onRemove={id => change({ indicators: prefs.indicators.filter(i => i.id !== id) })} />
+        <Legend market={market} tf={tf} type={prefs.type} dark={dark} feed={status === "ready" ? feed : null} replaying={replay.on} indicators={prefs.indicators} bind={f => { hover.current = f; }} digits={() => engine.current?.priceDigits ?? 2} onRemove={id => change({ indicators: prefs.indicators.filter(i => i.id !== id) })} />
 
         {status === "loading" && <div role="status" className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading {market.symbol} prices</div>}
         {(status === "error" || status === "empty") && <div role="alert" className="absolute inset-0 grid place-items-center p-6 text-center"><div className="max-w-xs"><p className="text-sm font-medium">{status === "empty" ? `No ${tf} prices for ${market.symbol} right now.` : problem}</p><button type="button" className="mt-3 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground" onClick={() => setAttempt(n => n + 1)}>Try again</button></div></div>}
@@ -209,12 +210,12 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
         {away && status === "ready" && !tool && !selected && <button type="button" className="absolute bottom-9 right-20 grid h-9 w-9 place-items-center rounded-full border bg-card shadow-md hover:bg-secondary" aria-label="Go to the newest bar" title="Go to the newest bar" onClick={() => engine.current?.toNewest()}><SkipForward size={16} /></button>}
 
         {selected && !tool && !note && <div className="absolute inset-x-0 bottom-9 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-center gap-0.5 overflow-x-auto rounded-lg border bg-card p-1 shadow-lg [scrollbar-width:none]" role="toolbar" aria-label={`${toolSpec(selected.tool).label} options`}>
-          {!selected.locked && DRAW_COLORS.map(c => <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={selected.color === c} onClick={() => style(c, prefs.width)} className="grid h-8 w-7 shrink-0 place-items-center"><span className={`block h-4 w-4 rounded-full ${selected.color === c ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`} style={{ background: c }} /></button>)}
+          {!selected.locked && <PenPicker value={selected.color} label="Drawing line style" onChange={c => style(c, selected.width)} />}
           {!selected.locked && <button type="button" className={cn(`${button} h-8`)} aria-label={`Line width ${selected.width}, change`} onClick={() => style(selected.color, (selected.width % 4) + 1)}>{selected.width}px</button>}
           {selected.tool === "text" && !selected.locked && <button type="button" className={cn(`${button} h-8`)} onClick={() => setNote({ id: selected.id, text: selected.text ?? "" })}>Edit</button>}
           <button type="button" className={cn(`${button} h-8 w-8 px-0`)} aria-label="Duplicate" title="Duplicate" onClick={() => engine.current?.duplicateSelected()}><Copy size={15} /></button>
           <button type="button" className={cn(`${button} h-8 w-8 px-0`)} aria-pressed={!!selected.locked} aria-label={selected.locked ? "Unlock" : "Lock in place"} title={selected.locked ? "Unlock" : "Lock in place"} onClick={() => engine.current?.toggleLock()}>{selected.locked ? <Lock size={15} /> : <Unlock size={15} />}</button>
-          <button type="button" className={cn(`${button} h-8 w-8 px-0 hover:text-red-500`)} disabled={selected.locked} aria-label="Delete drawing" title="Delete" onClick={() => engine.current?.removeSelected()}><Trash2 size={15} /></button>
+          <button type="button" className={cn(`${button} h-8 w-8 px-0 hover:bg-foreground hover:text-background`)} disabled={selected.locked} aria-label="Delete drawing" title="Delete" onClick={() => engine.current?.removeSelected()}><Trash2 size={15} /></button>
         </div>}
 
         {note && <form className="absolute inset-x-0 top-16 mx-auto flex w-[min(92%,360px)] gap-2 rounded-lg border bg-card p-2 shadow-lg" onSubmit={e => { e.preventDefault(); engine.current?.setText(note.id, note.text); setNote(null); }}>
@@ -243,26 +244,47 @@ export default function FynxChart({ market, onMarket, dark, lines, onOtherChart,
 }
 
 /** Name, status and the values under the crosshair. Keeps its own state so moving the mouse never redraws the toolbar. */
-function Legend({ market, tf, feed, replaying, indicators, bind, digits, onRemove }: { market: Market; tf: Timeframe; feed: FeedState | null; replaying: boolean; indicators: IndicatorConfig[]; bind: (f: ((h: HoverInfo | null) => void) | null) => void; digits: () => number; onRemove: (id: string) => void }) {
+function Legend({ market, tf, type, dark, feed, replaying, indicators, bind, digits, onRemove }: { market: Market; tf: Timeframe; type: ChartType; dark: boolean; feed: FeedState | null; replaying: boolean; indicators: IndicatorConfig[]; bind: (f: ((h: HoverInfo | null) => void) | null) => void; digits: () => number; onRemove: (id: string) => void }) {
   const [h, setH] = useState<HoverInfo | null>(null), latest = useRef("");
   useEffect(() => {
     bind(next => { const key = next ? `${next.bar.t}|${next.bar.c}|${next.bar.h}|${next.bar.l}|${next.bar.v}|${next.values.map(v => v.id + v.text).join()}` : ""; if (key !== latest.current) { latest.current = key; setH(next); } });
     return () => bind(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const d = digits(), b = h?.bar, base = b ? (market.closeOnly || !h?.prev ? h?.prev?.c ?? b.o : h.prev.c) : 0, move = b && base ? b.c - base : 0, tone = move >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
+  const d = digits(), b = h?.bar, base = b ? (market.closeOnly || !h?.prev ? h?.prev?.c ?? b.o : h.prev.c) : 0, move = b && base ? b.c - base : 0, tone = move >= 0 ? "text-foreground font-semibold" : "text-foreground/80 font-medium";
+  const hollowUp = type === "hollow" || !dark;
   const values = useMemo(() => new Map(h?.values.map(v => [v.id, v.text])), [h]);
-  return <div className="pointer-events-none absolute left-2 right-20 top-1.5 flex flex-col items-start text-xs leading-5 [&>div]:rounded [&>div]:px-1 sm:[&>div]:bg-card/80" style={{ textShadow: "0 0 3px hsl(var(--card)), 0 0 3px hsl(var(--card)), 0 0 5px hsl(var(--card))" }} data-testid="chart-legend">
+  return <div className="pointer-events-none absolute left-2 right-20 top-1.5 flex flex-col items-start text-xs leading-5 [&>div]:rounded [&>div]:px-1 [&>div]:bg-card/90" style={{ textShadow: "0 0 3px hsl(var(--card)), 0 0 3px hsl(var(--card)), 0 0 5px hsl(var(--card))" }} data-testid="chart-legend">
     <div className="flex flex-wrap items-center gap-x-2"><span className="font-semibold">{market.name}</span><span className="text-muted-foreground">{tf}</span>
-      {replaying ? <span className="font-medium text-primary">Replay</span> : feed && <span className={`inline-flex items-center gap-1 ${feed === "live" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`} data-testid="feed-state"><span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />{STATE_TEXT[feed]}</span>}</div>
+      {replaying ? <span className="font-medium text-primary">Replay</span> : feed && <span className={`inline-flex items-center gap-1 ${feed === "live" ? "text-foreground font-semibold" : "text-muted-foreground"}`} data-testid="feed-state"><span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />{STATE_TEXT[feed]}</span>}</div>
+    {b && !market.closeOnly && ["candles", "heikin", "hollow"].includes(type) && <div className="flex items-center gap-1.5 text-[11px]">
+      <span aria-hidden className={cn("h-2.5 w-1.5 border border-current", !hollowUp && "bg-current")} />Up
+      <span aria-hidden className={cn("ml-1 h-2.5 w-1.5 border border-current", hollowUp && "bg-current")} />Down
+    </div>}
     {b && <div className="flex flex-wrap gap-x-2 tabular-nums">
       {!market.closeOnly && <><span><span className="text-muted-foreground">O </span>{formatPrice(b.o, d)}</span><span><span className="text-muted-foreground">H </span>{formatPrice(b.h, d)}</span><span><span className="text-muted-foreground">L </span>{formatPrice(b.l, d)}</span></>}
       <span><span className="text-muted-foreground">{market.closeOnly ? "Rate " : "C "}</span>{formatPrice(b.c, d)}</span>
       <span className={tone}>{move >= 0 ? "+" : "−"}{Math.abs(move).toFixed(d)} ({move >= 0 ? "+" : "−"}{Math.abs(base ? (move / base) * 100 : 0).toFixed(2)}%)</span>
       {b.v > 0 && <span className="hidden sm:inline"><span className="text-muted-foreground">Vol </span>{compact(b.v)}</span>}
     </div>}
-    {b && indicators.filter(i => indicatorSpec(i.kind).pane === "price" && !(i.kind === "volume" && !(b.v > 0))).map(i => <div key={i.id} className="flex items-center gap-1.5 tabular-nums"><span style={{ color: i.color }}>{indicatorTitle(i)}</span><span className="text-muted-foreground">{values.get(i.id)}</span><button type="button" className="pointer-events-auto grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Remove ${indicatorTitle(i)}`} onClick={() => onRemove(i.id)}><X size={12} /></button></div>)}
+    {b && indicators.filter(i => indicatorSpec(i.kind).pane === "price" && !(i.kind === "volume" && !(b.v > 0))).map(i => <div key={i.id} className="flex items-center gap-1.5 tabular-nums">{i.kind !== "volume" && <StrokeSample value={i.color} />}<span className="font-medium">{indicatorTitle(i)}</span><span className="text-muted-foreground">{values.get(i.id)}</span><button type="button" className="pointer-events-auto grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Remove ${indicatorTitle(i)}`} onClick={() => onRemove(i.id)}><X size={12} /></button></div>)}
   </div>;
+}
+
+function StrokeSample({ value }: { value: string }) {
+  const pen = penFor(value);
+  return <svg width="25" height="10" role="img" aria-label={pen.name} className="shrink-0 text-foreground">
+    <path d="M0 5H25" stroke="currentColor" strokeOpacity={pen === pens[6] ? .55 : 1} strokeDasharray={pen.dash.join(" ") || "none"} strokeWidth="1.7" />
+  </svg>;
+}
+
+function PenPicker({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  return <label className="flex h-9 shrink-0 items-center gap-1 rounded-md border px-2 text-xs">
+    <StrokeSample value={value} />
+    <select className="max-w-24 cursor-pointer bg-card py-1 text-foreground" aria-label={label} value={penFor(value).id} onChange={e => onChange(e.target.value)}>
+      {pens.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  </label>;
 }
 
 function IndicatorDialog({ open, onOpenChange, list, onChange }: { open: boolean; onOpenChange: (v: boolean) => void; list: IndicatorConfig[]; onChange: (l: IndicatorConfig[]) => void }) {
@@ -276,7 +298,7 @@ function IndicatorDialog({ open, onOpenChange, list, onChange }: { open: boolean
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="fynx-terminal flex max-h-[86dvh] max-w-md flex-col gap-0 overflow-hidden p-0">
     <DialogTitle className="px-4 pt-4 text-base">Indicators</DialogTitle><DialogDescription className="px-4 pb-3 pt-0.5 text-xs">Add up to 12. Your choice is remembered on this device.</DialogDescription>
     <div className="min-h-0 flex-1 overflow-y-auto border-t">
-      {list.length > 0 && <ul aria-label="On the chart">{list.map(i => { const spec = indicatorSpec(i.kind); return <li key={i.id} className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b px-4 py-3"><span className="flex min-w-0 flex-1 items-center gap-2 self-center text-sm font-semibold"><input type="color" value={i.color} aria-label={`${spec.label} color`} onChange={e => onChange(list.map(x => (x.id === i.id ? { ...x, color: e.target.value } : x)))} className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0" />{spec.label}</span>
+      {list.length > 0 && <ul aria-label="On the chart">{list.map(i => { const spec = indicatorSpec(i.kind); return <li key={i.id} className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b px-4 py-3"><span className="flex flex-wrap items-center gap-2 self-center text-sm font-semibold">{i.kind !== "volume" && <PenPicker value={i.color} label={indicatorTitle(i) + " line style"} onChange={color => onChange(list.map(x => (x.id === i.id ? { ...x, color } : x)))} />}{spec.label}</span>
         {spec.params.map((p, k) => <label key={p.label} className="text-xs text-muted-foreground">{p.label}<NumberBox value={i.params[k]} min={p.min} max={p.max} step={p.step ?? 1} onChange={v => onChange(list.map(x => (x.id === i.id ? { ...x, params: x.params.map((y, n) => (n === k ? v : y)) } : x)))} /></label>)}
         <button type="button" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label={`Remove ${indicatorTitle(i)}`} onClick={() => onChange(list.filter(x => x.id !== i.id))}><Trash2 size={15} /></button></li>; })}</ul>}
       <ul aria-label="Add an indicator">{INDICATORS.filter(s => !(single.has(s.kind) && list.some(i => i.kind === s.kind))).map(s => <li key={s.kind}><button type="button" disabled={list.length >= 12} onClick={() => add(s.kind)} className="flex w-full items-center justify-between gap-3 border-b px-4 py-3 text-left hover:bg-secondary disabled:opacity-40"><span><span className="block text-sm">{s.label}</span><span className="block text-xs text-muted-foreground">{s.about}</span></span><span className="shrink-0 text-xs font-semibold text-primary">Add</span></button></li>)}</ul>
@@ -286,5 +308,5 @@ function IndicatorDialog({ open, onOpenChange, list, onChange }: { open: boolean
 /** Number field that only passes on values inside the allowed range, so half-typed numbers never reach the chart. */
 function NumberBox({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(value)), n = Number(text), ok = text.trim() !== "" && Number.isFinite(n) && n >= min && n <= max;
-  return <input type="number" inputMode="decimal" min={min} max={max} step={step} value={text} aria-invalid={!ok} onChange={e => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value.trim() && v >= min && v <= max) onChange(step === 1 ? Math.round(v) : v); }} onBlur={() => { if (!ok) setText(String(value)); }} className={`mt-1 block w-[68px] rounded-md border bg-background px-2 py-1.5 text-base text-foreground sm:text-sm ${ok ? "" : "border-red-500"}`} />;
+  return <input type="number" inputMode="decimal" min={min} max={max} step={step} value={text} aria-invalid={!ok} onChange={e => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value.trim() && v >= min && v <= max) onChange(step === 1 ? Math.round(v) : v); }} onBlur={() => { if (!ok) setText(String(value)); }} className={`mt-1 block w-[68px] rounded-md border bg-background px-2 py-1.5 text-base text-foreground sm:text-sm ${ok ? "" : "border-foreground ring-1 ring-foreground"}`} />;
 }

@@ -13,7 +13,9 @@ export function searchBuild(platform: boolean): Plugin {
   return {
     name: 'fynx-search-pages',
     configResolved(config) { output = path.resolve(config.root, config.build.outDir); },
-    async closeBundle() {
+    // Run only after Vite emits the site. closeBundle also runs on failed
+    // builds, when reading index.html would hide the actual bundling error.
+    async writeBundle() {
       const base = 'https://www.fynxfunded.com';
       const source = fs.readFileSync(path.join(output, 'index.html'), 'utf8').replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g,'');
       const renderer = await createServer({cacheDir:'node_modules/.vite-search-render',configFile:false,mode:'production',esbuild:{jsx:'automatic',jsxDev:false},resolve:{alias:{'@':path.resolve('src')}},server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});

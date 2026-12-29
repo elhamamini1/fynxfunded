@@ -1,6 +1,12 @@
 .git
 .env*
-functions
+# The challenge preview imports this pure flag. Keep all other backend code out.
+functions/*
+!functions/src/
+functions/src/*
+!functions/src/stripe/
+functions/src/stripe/*
+!functions/src/stripe/paymentAvailability.ts
 docs
 src/test
 output

@@ -12,3 +12,9 @@ export function mergeBoard(markets: BoardRow[]) {
   const got = new Map(markets.filter(m => (m?.price ?? 0) > 0 && Number.isFinite(m.change) && Array.isArray(m.line) && m.line.length > 1).map(m => [m.id, m]));
   return { rows: BOARD.map(b => { const m = got.get(b.id); return m ? { ...b, price: m.price, change: m.change, line: m.line } : b; }), priced: got.size };
 }
+/** Joins half-hour prices into longer candles: [open, high, low, close]. Each opens where the one before closed. */
+export function joined(line: readonly number[], size: number): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (let i = 0; i + 1 < line.length; i += size) { const part = line.slice(i, i + size + 1); out.push([part[0], Math.max(...part), Math.min(...part), part[part.length - 1]]); }
+  return out;
+}

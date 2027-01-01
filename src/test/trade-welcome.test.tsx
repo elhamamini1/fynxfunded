@@ -44,14 +44,19 @@ describe("FYNXnews Trade welcome page", () => {
     const text = await screen.findByTestId("what-if"), entry = screen.getByLabelText(/Entry time/);
     fireEvent.change(entry, { target: { value: "0" } });
     expect(text).toHaveTextContent("+$100.00");
+    fireEvent.click(screen.getByRole("button", { name: "$10,000" }));
+    expect(text).toHaveTextContent("+$1,000.00");
+    fireEvent.click(screen.getByRole("button", { name: "$1,000" }));
     fireEvent.click(screen.getByRole("button", { name: "sell" }));
     expect(text).toHaveTextContent("−$100.00");
     fireEvent.change(entry, { target: { value: "1" } });
     expect(text).toHaveTextContent("+$120.00");
   });
 
-  it("moves the terminal picture to the job you choose", () => {
+  it("lets visitors try the terminal and finds the stop for their risk", () => {
     show();
+    fireEvent.change(screen.getByLabelText("The most you can lose"), { target: { value: "70" } });
+    expect(screen.getByText("87,723.64")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Read the market" }));
     expect(screen.getByRole("tab", { name: "Read the market" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Draw, measure, replay")).toBeInTheDocument();

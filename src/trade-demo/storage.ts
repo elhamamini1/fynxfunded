@@ -2,6 +2,7 @@ import { doc, getDocFromServer, onSnapshot, runTransaction, updateDoc } from "fi
 import { archiveHistory } from "@/engine/core";
 import type { AccountState } from "@/engine/types";
 import { db } from "@/lib/firebase";
+import { cleanLearning, type Learning } from "./learning";
 import { DEMO_SIZES, validPlan, type DemoMarket, type DemoPlan } from "./specs";
 
 /**
@@ -16,6 +17,8 @@ export interface DemoSave {
   revision?: string;
   pendingFrom?: string;
   openedAt?: number;
+  /** Lessons, practice rounds and trade notes. They stay when a new demo starts. */
+  learn?: Learning;
   v: 1; plan: DemoPlan; state: AccountState; /** Contracts of traded and watched markets, by engine symbol. */ markets: Record<string, DemoMarket>; watch: string[]; /** Prices the trader wants to hear about. */ alerts?: PriceAlert[]; updatedAt: number; /** Until when stops and limits were checked. */ checkedAt: number }
 
 const KEEP_DEALS = 200, MAX_CHARS = 600_000;
@@ -28,7 +31,7 @@ export function parseSave(raw: unknown): DemoSave | null {
     if (!s || s.v !== 1 || !validPlan(s.plan) || !a || !Number.isFinite(a.balance) || !Array.isArray(a.positions) || !Array.isArray(a.orders) || !Array.isArray(a.history) || typeof s.markets !== "object" || !s.markets) return null;
     // A trade whose contract is missing could not be valued: treat the save as damaged.
     if ([...a.positions, ...a.orders].some(p => !s.markets[p.symbol])) return null;
-    return { ...s, alerts: Array.isArray(s.alerts) ? s.alerts.filter(x => x && typeof x.id === "string" && typeof x.marketId === "string" && x.price > 0 && typeof x.above === "boolean").slice(0, 20) : [], watch: Array.isArray(s.watch) ? s.watch.filter(w => typeof w === "string").slice(0, 60) : [], updatedAt: Number(s.updatedAt) || 0, checkedAt: Number(s.checkedAt) || 0 };
+    return { ...s, ...(s.learn ? { learn: cleanLearning(s.learn) } : {}), alerts: Array.isArray(s.alerts) ? s.alerts.filter(x => x && typeof x.id === "string" && typeof x.marketId === "string" && x.price > 0 && typeof x.above === "boolean").slice(0, 20) : [], watch: Array.isArray(s.watch) ? s.watch.filter(w => typeof w === "string").slice(0, 60) : [], updatedAt: Number(s.updatedAt) || 0, checkedAt: Number(s.checkedAt) || 0 };
   } catch { return null; }
 }
 export const readDevice = (uid: string): DemoSave | null => { try { return parseSave(localStorage.getItem(key(uid))); } catch { return null; } };

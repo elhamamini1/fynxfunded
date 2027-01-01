@@ -9,7 +9,7 @@ import { movers, useMarketList } from "./market-list";
 
 type View = "mine" | "movers" | Exclude<MarketGroup, "Tokens">;
 const VIEWS: readonly [View, string][] = [["mine", "My list"], ["movers", "Movers"], ["Forex", "Forex"], ["Stocks", "Stocks"], ["Indices", "Indices"], ["Commodities", "Commodities"], ["Crypto", "Crypto"]];
-const rising = "text-foreground font-semibold", falling = "text-foreground/80";
+const rising = "trade-gain", falling = "trade-loss";
 
 export default function MarketsPanel({ desk, view, current, active, onPick, onSearch }: { desk: DemoDesk; view: DeskView; current: string; active: boolean; onPick: (m: Market) => void; onSearch: () => void }) {
   const [show, setShow] = useState<View>("mine"), [limit, setLimit] = useState(60), list = useMarketList(active), last = useRef(new Map<string, { price: number; up: boolean | null }>());

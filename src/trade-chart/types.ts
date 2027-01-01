@@ -47,10 +47,11 @@ export interface Market {
 /** Horizontal level drawn from the trader's own account (entry, stop, target, waiting order). */
 export interface PriceLine { id: string; price: number; label: string; tone: "entry" | "stop" | "target" | "order"; /** The trader may drag it to a new price. */ drag?: boolean }
 
-export type ChartType = "candles" | "hollow" | "bars" | "line" | "area" | "heikin";
+export type ChartType = "candles" | "hollow" | "bars" | "line" | "step" | "area" | "baseline" | "columns" | "heikin";
 export const CHART_TYPES: readonly { id: ChartType; label: string }[] = [
   { id: "candles", label: "Candles" }, { id: "hollow", label: "Hollow candles" }, { id: "bars", label: "Bars" },
-  { id: "line", label: "Line" }, { id: "area", label: "Area" }, { id: "heikin", label: "Heikin Ashi" },
+  { id: "heikin", label: "Heikin Ashi" }, { id: "line", label: "Line" }, { id: "step", label: "Step line" }, { id: "area", label: "Area" },
+  { id: "baseline", label: "Baseline" }, { id: "columns", label: "Columns" },
 ];
 
 export type ToolId =
@@ -69,6 +70,10 @@ export interface Drawing {
   locked?: boolean;
 }
 
-export type IndicatorKind = "sma" | "ema" | "bb" | "vwap" | "supertrend" | "ichimoku" | "volume" | "rsi" | "macd" | "stoch" | "atr";
+export type IndicatorKind = "sma" | "ema" | "wma" | "hma" | "bb" | "keltner" | "donchian" | "vwap" | "supertrend" | "ichimoku" | "psar" | "prevday" | "pivots" | "sessions" | "profile"
+  | "volume" | "rsi" | "macd" | "stoch" | "atr" | "adx" | "cci" | "willr" | "obv" | "mfi" | "roc";
+
+/** Where a trade was opened or closed, drawn as a small arrow on its bar. */
+export interface TradeMark { id: string; /** Seconds. */ t: number; price: number; side: "buy" | "sell"; text?: string }
 
 export interface IndicatorConfig { id: string; kind: IndicatorKind; params: number[]; color: string }

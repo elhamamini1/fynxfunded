@@ -3,7 +3,7 @@ import type { InstrumentSpec, Quote, RuleSet } from "@/engine/types";
 import { CONTRACT_SIZE, findPair } from "@/trade-access/instruments";
 import { priceDigits } from "@/trade-chart/bars";
 import { challengeConfigs } from "@/lib/challengeConfig";
-import { CONSISTENCY_LIMIT_PERCENT, DAILY_RESET_UTC_HOUR, getRulePlan } from "@/lib/ruleCalculator";
+import { CONSISTENCY_LIMIT_PERCENT, DAILY_RESET_UTC_HOUR, getRulePlan, PROGRAMS, type ProgramId } from "@/lib/ruleCalculator";
 import type { Market, MarketGroup } from "@/trade-chart/types";
 
 /**
@@ -67,13 +67,36 @@ export function startLots(spec: InstrumentSpec, price: number, usdPerQuote: numb
 
 export const DEMO_SIZES = challengeConfigs.map(c => c.accountSize);
 export type DemoMode = "free" | "challenge";
-export interface DemoPlan { size: number; mode: DemoMode }
+/** How long the trader means to hold trades. It sets the first timeframe and the lessons, and unlocks nothing. */
+export const STYLES = [
+  { id: "short", name: "Short-term", about: "Minutes to an hour", timeframe: "5m" },
+  { id: "day", name: "Day trading", about: "Opened and closed the same day", timeframe: "15m" },
+  { id: "swing", name: "Swing", about: "Held for days or weeks", timeframe: "4H" },
+] as const;
+export type StyleId = (typeof STYLES)[number]["id"];
+export const RISKS = [0.25, 0.5, 1, 2] as const;
+export interface DemoPlan {
+  size: number; mode: DemoMode;
+  /** Challenge demos only. Older demos have neither and follow phase 1 of the 2-phase program. */
+  program?: ProgramId; phase?: number;
+  style?: StyleId; /** Percent of the balance the trader wants to risk on one trade. */ risk?: number;
+}
+export const programOf = (p: Pick<DemoPlan, "program">): ProgramId => p.program ?? "2-phase";
+export const phaseOf = (p: Pick<DemoPlan, "phase">) => p.phase ?? 1;
+export const phasesOf = (p: Pick<DemoPlan, "size" | "program">) => getRulePlan(p.size, programOf(p)).phases.length;
+/** The same account with the next phase of its program, or null after the last one. */
+export const nextPhase = (p: DemoPlan): DemoPlan | null => (p.mode === "challenge" && phaseOf(p) < phasesOf(p) ? { ...p, program: programOf(p), phase: phaseOf(p) + 1 } : null);
 
-/** Free practice stops only at zero; the challenge demo uses phase 1 of the published 2-phase program. */
-export function demoRules({ size, mode }: DemoPlan): RuleSet {
+/** Free practice stops only at zero; the challenge demo uses the published limits of the chosen program and phase. */
+export function demoRules({ size, mode, program, phase }: DemoPlan): RuleSet {
   const base = { startingBalance: size, resetHourUtc: DAILY_RESET_UTC_HOUR, stopOutPercent: 50 };
   if (mode === "free") return { ...base, dailyLossPercent: 100, maxLossPercent: 100, profitTargetPercent: null, minTradingDays: 0 };
-  const p = getRulePlan(size, "2-phase");
-  return { ...base, dailyLossPercent: p.dailyLossPercent, maxLossPercent: p.maxLossPercent, profitTargetPercent: p.phases[0].targetPercent, minTradingDays: p.minDays, consistencyPercent: CONSISTENCY_LIMIT_PERCENT };
+  const p = getRulePlan(size, program ?? "2-phase");
+  return { ...base, dailyLossPercent: p.dailyLossPercent, maxLossPercent: p.maxLossPercent, profitTargetPercent: p.phases[(phase ?? 1) - 1].targetPercent, minTradingDays: p.minDays, consistencyPercent: CONSISTENCY_LIMIT_PERCENT };
 }
-export const validPlan = (p: unknown): p is DemoPlan => !!p && typeof p === "object" && DEMO_SIZES.includes((p as DemoPlan).size) && ["free", "challenge"].includes((p as DemoPlan).mode);
+export const validPlan = (raw: unknown): raw is DemoPlan => {
+  const p = raw as DemoPlan;
+  return !!p && typeof p === "object" && DEMO_SIZES.includes(p.size) && ["free", "challenge"].includes(p.mode)
+    && (p.program === undefined || PROGRAMS.includes(p.program)) && (p.phase === undefined || (Number.isInteger(p.phase) && p.phase >= 1 && p.phase <= phasesOf(p)))
+    && (p.style === undefined || STYLES.some(s => s.id === p.style)) && (p.risk === undefined || (p.risk > 0 && p.risk <= 5));
+};

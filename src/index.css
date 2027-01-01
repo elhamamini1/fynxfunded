@@ -320,8 +320,8 @@
   --destructive-foreground: var(--background);
 }
 .dark :is(.fynx-terminal, .trade-auth, .trade-welcome) {
-  --background: 0 0% 2%;
-  --card: 0 0% 5%;
+  --background: 0 0% 0%;
+  --card: 0 0% 4%;
   --foreground: 0 0% 100%;
   --primary: 0 0% 100%;
   --primary-foreground: 0 0% 0%;
@@ -366,9 +366,16 @@
   padding: .625rem .875rem;
   background: hsl(var(--secondary));
 }
-.trade-buy, .trade-sell { border: 1px solid hsl(var(--foreground)); }
-.trade-buy { color: hsl(var(--background)); background: hsl(var(--foreground)); }
-.trade-sell { color: hsl(var(--foreground)); background: hsl(var(--card)); }
+/* Buy, sell, profit and loss follow the chart theme the trader chose (src/trade-chart/palettes.ts). */
+.trade-buy { color: var(--trade-gain-ink, hsl(var(--background))); background: var(--trade-gain, hsl(var(--foreground))); }
+.trade-sell { color: var(--trade-loss-ink, hsl(var(--background))); background: var(--trade-loss, hsl(var(--foreground))); }
+.trade-gain { color: var(--trade-gain, hsl(var(--foreground))); }
+.trade-loss { color: var(--trade-loss, hsl(var(--foreground))); }
+.bg-trade-gain { background: var(--trade-gain, hsl(var(--foreground))); }
+.bg-trade-loss { background: var(--trade-loss, hsl(var(--foreground))); }
+:is(.fynx-terminal, .trade-welcome) { --radius: 0.75rem; }
+.dark :is(.fynx-terminal, .trade-welcome) { --mint: #8fe8c2; --mint-ink: #000; }
+.light :is(.fynx-terminal, .trade-welcome) { --mint: #0d7a54; --mint-ink: #fff; }
 button.trade-sell:enabled:hover { background: hsl(var(--accent)); }
 button.trade-buy:enabled:hover { background: hsl(var(--foreground) / .86); }
 .trade-risk-bar {
@@ -390,3 +397,9 @@ button.trade-buy:enabled:hover { background: hsl(var(--foreground) / .86); }
   .term-table .term-actions::before { content: none !important; }
   .term-table .term-actions button { padding: 0.35rem 0.8rem; }
 }
+/* Figures in the terminal use the text face with even digits, not a typewriter face. */
+.fynx-terminal .font-mono { font-family: inherit; font-variant-numeric: tabular-nums; }
+/* A lesson drawing is drawn once, from left to right. */
+.learn-line { stroke-dasharray: 1; animation: learn-line 1.4s ease-out both; }
+@keyframes learn-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .learn-line { animation: none; } }

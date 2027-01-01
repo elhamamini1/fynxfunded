@@ -3,6 +3,7 @@ import { ChartEngine } from "@/trade-chart/engine";
 import { INDICATORS } from "@/trade-chart/indicators";
 import { ink, orderPattern, pens, textOn } from "@/trade-chart/ink";
 import { CHART_TYPES } from "@/trade-chart/types";
+import { defaultLook } from "@/trade-chart/palettes";
 import { TOOLS } from "@/trade-chart/drawings";
 
 const neutral = (value: string) => /^#([a-f\d]{2})\1\1([a-f\d]{2})?$/i.test(value)
@@ -46,6 +47,7 @@ describe("FYNXnews Trade chart rendering", () => {
   it.each([true, false])("renders candles, indicators, orders and saved annotations without hue (dark %s)", dark => {
     const { engine, colors, patterns, paint, candles } = recordChart();
     try {
+      engine.setLook({ ...defaultLook(), palette: "mono" });
       engine.setTheme(dark);
       engine.setData(Array.from({ length: 110 }, (_, i) => ({
         t: 1700000000 + i * 900, v: 500 + i, l: 96, h: 104, o: 100, c: i % 2 ? 102 : 98,

@@ -6,37 +6,49 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "@/trade-chart/bars";
 import type { Market } from "@/trade-chart/types";
 import type { DemoDesk } from "./desk";
-import { roundTo, startLots } from "./specs";
+import { RISKS, roundTo, startLots } from "./specs";
 import { lotsForRisk, orderPrices, parseAmount, resultAt, stepLots, type StopUnit, type TicketInput } from "./ticket";
 import { errorText, money, signed } from "./format";
 import { toast } from "./notify";
 
+const chip = "min-h-8 flex-1 rounded-md border px-1 text-xs font-medium tabular-nums text-muted-foreground hover:border-foreground/50 hover:text-foreground";
 const field = "w-full rounded-md border bg-background px-3 py-2.5 font-mono text-base tabular-nums outline-none focus:ring-2 focus:ring-ring sm:text-sm";
 
 /** Order panel for any market. The market is fixed: give it a new `key` to change market. */
-export default function DemoTicket({ desk, market, balance, freeMargin, disabled, lots, setLots, onDone }: { desk: DemoDesk; market: Market; balance: number; freeMargin: number; disabled: boolean; lots: string; setLots: (v: string) => void; onDone?: () => void }) {
+export default function DemoTicket({ desk, market, balance, freeMargin, disabled, lots, setLots, onDone, risk = 1, preset }: { desk: DemoDesk; market: Market; balance: number; freeMargin: number; disabled: boolean; lots: string; setLots: (v: string) => void; onDone?: () => void; /** Percent the trader planned to risk on a trade. */ risk?: number; /** A price tapped in the order book; `n` changes with every tap. */ preset?: { price: number; n: number } | null }) {
   const [type, setType] = useState<OrderType>("market"), [price, setPrice] = useState(""), [stop, setStop] = useState(""), [target, setTarget] = useState(""), [unit, setUnit] = useState<StopUnit>("usd"), [busy, setBusy] = useState<Side | null>(null);
+  const [trail, setTrail] = useState(""), [even, setEven] = useState(""), [expiry, setExpiry] = useState(0);
   const q = desk.quote(market), usd = q ? desk.usd(q.spec.quote) : null;
   const first = q && usd && !lots ? startLots(q.spec, q.quote.ask, usd, balance) : null;
   useEffect(() => { if (first) setLots(String(first)); }, [first, setLots]);
   const volume = parseAmount(lots) ?? 0, input: TicketInput = { type, lots: volume, price: parseAmount(price), stop: parseAmount(stop), target: parseAmount(target), unit };
+  useEffect(() => { if (!preset) return; const now = desk.quote(market); setType(now && preset.price > now.quote.ask ? "stop" : "limit"); setPrice(String(preset.price)); }, [preset?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = !!q && !!usd && volume >= 0.01 && (type === "market" || input.price !== null);
   const plan = (side: Side) => (ready ? orderPrices(side, input, q!.spec, q!.quote, usd!) : null), buy = plan("buy"), sell = plan("sell");
   const digits = q?.demo.digits ?? 2, unitName = market.id.startsWith("FX:") ? market.symbol.slice(0, 3) : market.group === "Crypto" || market.group === "Tokens" ? market.symbol.split(/[\s/]/)[0] : market.group === "Stocks" ? "share equivalents" : "units";
   let margin: number | null = null; if (q && volume) try { margin = marginUsd(q.spec, volume, { ...(desk.view.snapshot?.quotes ?? {}), [q.quote.symbol]: q.quote }); } catch { margin = null; }
-  const riskOne = () => {
-    if (!q || !usd || !input.stop) return;
-    const distance = unit === "price" ? Math.abs((input.price ?? (q.quote.bid + q.quote.ask) / 2) - input.stop) : null, n = distance ? lotsForRisk(balance * 0.01, distance, q.spec, usd) : null;
-    if (n) setLots(String(n)); else toast("The stop is too far away for a 1% risk at the smallest volume.");
+  const entry = q ? input.price ?? (q.quote.bid + q.quote.ask) / 2 : null;
+  /** In dollars the chip fills the most you can lose; with a stop price it works out the volume. */
+  const riskPercent = (percent: number) => {
+    const amount = roundTo(balance * percent / 100, 2);
+    if (unit === "usd") { setStop(String(amount)); return; }
+    if (!q || !usd || !entry || !input.stop) { toast("Type your stop price first. Then this works out the volume."); return; }
+    const n = lotsForRisk(amount, Math.abs(entry - input.stop), q.spec, usd);
+    if (n) setLots(String(n)); else toast(`The stop is too far away for a ${percent}% risk at the smallest volume.`);
   };
+  const reward = (times: number) => { if (!input.stop) { toast("Set a stop first. The target is a multiple of it."); return; } setTarget(unit === "usd" ? String(roundTo(input.stop * times, 2)) : entry ? (entry + (entry - input.stop) * times).toFixed(digits) : ""); };
+  /** A distance in price becomes the engine's pips, in steps of 0.1. */
+  const pips = (text: string) => { const d = parseAmount(text); return d && q ? Math.round((d / q.spec.pipSize) * 10) / 10 : null; };
+  const planned = unit === "usd" ? input.stop : q && usd && entry && input.stop && volume ? Math.abs(entry - input.stop) * volume * q.spec.contractSize * usd : null;
   const send = async (side: Side) => {
     const p = plan(side); if (!p || busy) return;
     setBusy(side);
     try {
-      const snap = await desk.place(market, { side, type, lots: volume, ...(type === "market" ? {} : { price: p.entry }), ...(p.stopLoss !== undefined ? { stopLoss: p.stopLoss } : {}), ...(p.takeProfit !== undefined ? { takeProfit: p.takeProfit } : {}) });
+      const snap = await desk.place(market, { side, type, lots: volume, ...(type === "market" ? {} : { price: p.entry }), ...(p.stopLoss !== undefined ? { stopLoss: p.stopLoss } : {}), ...(p.takeProfit !== undefined ? { takeProfit: p.takeProfit } : {}),
+        ...(pips(trail) ? { trailingPips: pips(trail)! } : {}), ...(pips(even) ? { breakEven: { pips: pips(even)! } } : {}), ...(type !== "market" && expiry ? { expiresAt: Date.now() + expiry * 3_600_000 } : {}) });
       const opened = snap.state.positions[snap.state.positions.length - 1];
       toast.success(type === "market" && opened ? `${side === "buy" ? "Bought" : "Sold"} ${volume} ${market.symbol} at ${formatPrice(opened.entryPrice, digits)}` : `${side === "buy" ? "Buy" : "Sell"} ${type} placed at ${formatPrice(p.entry, digits)}`);
-      setStop(""); setTarget(""); onDone?.();
+      setStop(""); setTarget(""); setTrail(""); setEven(""); onDone?.();
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); }
   };
   const figure = (label: string, value: string, tone = "") => <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className={cn("font-mono tabular-nums", tone)}>{value}</dd></div>;
@@ -57,8 +69,17 @@ export default function DemoTicket({ desk, market, balance, freeMargin, disabled
         <input aria-label={unit === "usd" ? "Stop loss in dollars" : "Stop loss price"} inputMode="decimal" value={stop} onChange={e => setStop(e.target.value)} placeholder={unit === "usd" ? "Max loss $" : "Stop price"} className={field} />
         <input aria-label={unit === "usd" ? "Take profit in dollars" : "Take profit price"} inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} placeholder={unit === "usd" ? "Take profit $" : "Target price"} className={field} />
       </div>
-      {unit === "price" && input.stop !== null && <button type="button" className="mt-2 text-xs font-medium underline underline-offset-2" onClick={riskOne}>Set the volume so this stop risks 1% ({money(balance * 0.01)})</button>}
+      <div className="mt-2 flex items-center gap-1" role="group" aria-label="Risk on this trade"><span className="w-12 shrink-0 text-xs text-muted-foreground">Risk</span>{RISKS.map(n => <button key={n} type="button" onClick={() => riskPercent(n)} title={`${n}% of the balance is ${money(balance * n / 100)}`} className={cn(chip, n === risk && "border-[var(--mint)]")}>{n}%</button>)}</div>
+      <div className="mt-1 flex items-center gap-1" role="group" aria-label="Target as a multiple of the stop"><span className="w-12 shrink-0 text-xs text-muted-foreground">Target</span>{[1, 2, 3, 5].map(n => <button key={n} type="button" onClick={() => reward(n)} className={chip}>1:{n}</button>)}</div>
+      {planned !== null && planned > balance * risk / 100 * 1.005 && <p role="status" className="mt-2 text-xs trade-loss">This risks {((planned / balance) * 100).toFixed(1)}%. Your plan says {risk}%.</p>}
     </fieldset>
+    <details className="group rounded-lg border px-3 text-xs"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-medium [&::-webkit-details-marker]:hidden">Trailing stop, break-even{type === "market" ? "" : ", expiry"}<Plus size={15} className="transition-transform group-open:rotate-45" aria-hidden="true" /></summary>
+      <div className="grid grid-cols-2 gap-2 pb-3">
+        <label className="text-muted-foreground">Stop follows at a distance of<input inputMode="decimal" value={trail} onChange={e => setTrail(e.target.value)} placeholder="Off" className={cn(field, "mt-1 text-foreground")} /></label>
+        <label className="text-muted-foreground">Stop to entry after a gain of<input inputMode="decimal" value={even} onChange={e => setEven(e.target.value)} placeholder="Off" className={cn(field, "mt-1 text-foreground")} /></label>
+        {type !== "market" && <label className="col-span-2 text-muted-foreground">Keep the order<select value={expiry} onChange={e => setExpiry(Number(e.target.value))} className={cn(field, "mt-1 font-sans text-foreground")}><option value={0}>Until I cancel it</option><option value={4}>For 4 hours</option><option value={24}>For a day</option><option value={168}>For a week</option></select></label>}
+        <p className="col-span-2 text-muted-foreground">Distances are in price{q ? `, for example ${formatPrice(Math.max(q.spec.pipSize * 10, q.quote.ask * 0.002), digits)}` : ""}.</p>
+      </div></details>
     <dl className="space-y-1.5 rounded-lg border p-3 text-xs">
       {figure("Trade value", q && usd && volume ? money(((q.quote.bid + q.quote.ask) / 2) * volume * q.spec.contractSize * usd) : "—")}
       {figure(`Margin needed (1:${q?.spec.leverage ?? "—"})`, margin === null ? "—" : money(margin), margin !== null && margin > freeMargin ? "font-bold underline decoration-dashed underline-offset-4" : "")}

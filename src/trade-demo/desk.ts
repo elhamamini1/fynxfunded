@@ -7,6 +7,7 @@ import { loadBars, type FeedDeps } from "@/trade-chart/feeds";
 import { FOREX_MARKETS, marketFromId } from "@/trade-chart/markets";
 import { TF_SECONDS, type Market, type Timeframe } from "@/trade-chart/types";
 import { catchUp, type MissedBars } from "./catchup";
+import { cleanLearning, emptyLearning, type Learning } from "./learning";
 import { DemoPrices } from "./prices";
 import { demoMarket, demoRules, marketIdOf, quoteOf, specOf, symbolOf, type DemoMarket, type DemoPlan } from "./specs";
 import { DemoConflict, isDeviceKey, profileCopy, readDevice, revisionOf, saveInterest, trimmed, writeDevice, type CloudCopy, type DemoSave, type PriceAlert } from "./storage";
@@ -101,7 +102,7 @@ export class DemoDesk {
   /** Opens a new demo account; an existing one is replaced. */
   async begin(plan: DemoPlan) {
     const now = this.now(), watch = this.save?.watch.length ? this.save.watch : WATCH_DEFAULT;
-    this.save = { openedAt: now, pendingFrom: this.save?.pendingFrom ?? revisionOf(this.save), v: 1, plan, state: newAccount(`demo_${now.toString(36)}`, demoRules(plan), now), markets: {}, watch, updatedAt: now, checkedAt: now };
+    this.save = { openedAt: now, pendingFrom: this.save?.pendingFrom ?? revisionOf(this.save), v: 1, plan, state: newAccount(`demo_${now.toString(36)}`, demoRules(plan), now), markets: {}, watch, ...(this.save?.learn ? { learn: this.save.learn } : {}), updatedAt: now, checkedAt: now };
     this.build(); this.keep(this.save.state); this.show({ phase: "ready", snapshot: null }); await this.prices.refresh(); await this.step();
   }
 
@@ -235,6 +236,8 @@ export class DemoDesk {
     this.setAlerts(this.save!.alerts!.filter(a => !hit.includes(a)));
     for (const a of hit) { const m = marketFromId(a.marketId); if (m) this.alertListeners.forEach(l => l(a, m)); }
   }
+  /** Lessons done, practice rounds and trade notes, saved with the demo. */
+  setLearning(change: (l: Learning) => Learning) { if (this.save) this.change({ ...this.save, learn: cleanLearning(change(this.save.learn ?? emptyLearning())) }); }
   /** The trader wants an email when real challenges open. */
   tellMeWhenOpen() { return (this.deps.interest ?? saveInterest)(this.uid, this.save?.plan.size ?? 0, this.now()); }
 

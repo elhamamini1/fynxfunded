@@ -1,5 +1,18 @@
 # Changelog
 
+## 2027-01-01 11:00 UTC — FYNXnews Trade: new landing page, pro charts, account setup, order book, journal and lessons
+
+- Landing page https://www.fynxfunded.com/trade has the look of FYNX Data: points of light that form the FYNX mark and then the real Bitcoin price, the same row of FYNX links at the top, mint as the one accent, rounded buttons. The small terminal on the page can be tried. Prices are real; when they do not arrive, none are shown.
+- Charts: 12 color themes (default: FYNX mint and orange; black and white is still there), your own color for each part of a candle, the background, grid and crosshair, grid and text size, and a switch for the countdown. Buy, Sell, profit and loss follow the theme. 26 indicators (15 new, such as volume profile, ADX, Parabolic SAR, pivots, sessions, yesterday's high and low), 9 chart styles, colored drawing lines, and arrows where trades were opened and closed.
+- Two or four charts side by side on a computer, each with its own market and timeframe.
+- New demo accounts are set up in five steps like a FYNX Funded challenge: size, program (free, 1, 2 or 3 phases with the published limits), trading style, risk per trade, review. Before, a $100K free demo opened by itself. Existing demos are not touched. After every objective of a phase is met, the next phase can be started.
+- Depth: live order book, bought and sold, and the latest trades of stocks, indices, commodities and crypto (Hyperliquid's public line). Tap a price to put it in an order. Forex and tokens have no public book.
+- Orders: risk in one tap (0.25% to 2%), targets from 1:1 to 1:5, trailing stop, stop to entry, and orders that expire. The engine already had these; now the demo offers them.
+- Journal: calendar of results, insights in plain sentences, and notes with tags on each closed trade.
+- Learn: 25 short lessons to swipe through, chart rounds on real past bars, and a small plan for the day. Nothing rewards trading more or bigger, a missed day takes nothing away, and after three losses in an hour the terminal suggests a break.
+- Lessons, notes and the new plan fields are saved in the same place as the demo (`users/{uid}.fynxDemo`). No Firestore rules, payments, evaluation results or funded accounts were changed.
+- Local preview without a login and with made-up prices: `npx vite --config scripts/demo-preview/vite.config.ts`.
+
 ## 2026-12-25 04:30 UTC — FYNX Trade: Markets and News pages, price alerts, and every FYNX platform connected
 
 - The top of the terminal is just the words FYNX Trade: no logo. Equity, open profit and free margin always fit on a phone.

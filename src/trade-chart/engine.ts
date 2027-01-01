@@ -1,8 +1,12 @@
 import { pens, penFor, ink, textOn, orderPattern } from "./ink";
 import { applyTrade, compact, formatPrice, mergeBars, priceDigits } from "./bars";
 import { extendLine, FIB_LEVELS, hitDistance, indexToTime, lineY, measureText, positionFigures, timeToIndex, toolSpec, type Pt } from "./drawings";
-import { atr, bollinger, ema, heikinAshi, ichimoku, indicatorTitle, macd, rsi, sma, stochastic, supertrend, vwap, type Series } from "./indicators";
-import { TF_SECONDS, type Anchor, type Candle, type ChartType, type Drawing, type IndicatorConfig, type PriceLine, type Timeframe, type ToolId } from "./types";
+import {
+  adx, atr, bollinger, cci, donchian, ema, heikinAshi, hma, ichimoku, indicatorSpec, indicatorTitle, keltner, macd, mfi, obv, pivots, previousDay, psar, roc, rsi, SESSIONS, sma, stochastic, supertrend,
+  volumeProfile, vwap, williams, wma, type Series,
+} from "./indicators";
+import { colorsOf, defaultLook, type ChartColors, type ChartLook } from "./palettes";
+import { TF_SECONDS, type Anchor, type Candle, type ChartType, type Drawing, type IndicatorConfig, type PriceLine, type Timeframe, type ToolId, type TradeMark } from "./types";
 
 /**
  * The FYNX chart engine: draws bars, indicators, drawings and axes on two
@@ -10,12 +14,7 @@ import { TF_SECONDS, type Anchor, type Candle, type ChartType, type Drawing, typ
  * network; FynxChart.tsx feeds it bars and shows the controls around it.
  */
 
-const THEMES = {
-  dark: { bg: "#0a0a0a", grid: "#181818", axis: "#292929", text: "#9a9a9a", strong: "#f5f5f5", up: "#ffffff", down: "#a0a0a0", cross: "#707070", tag: "#3a3a3a", pane: "#0a0a0a" },
-  light: { bg: "#ffffff", grid: "#f0f0f0", axis: "#dedede", text: "#5f5f5f", strong: "#111111", up: "#5c5c5c", down: "#101010", cross: "#8c8c8c", tag: "#333333", pane: "#ffffff" },
-};
-type Theme = typeof THEMES.dark;
-const FONT = "11px Inter, system-ui, sans-serif", BOLD = "600 11px Inter, system-ui, sans-serif";
+type Theme = ChartColors;
 const TIME_H = 26, MIN_BAR = 0.8, MAX_BAR = 80;
 
 export interface HoverInfo { bar: Candle; prev: Candle | null; index: number; live: boolean; values: { id: string; text: string; color: string }[] }
@@ -36,7 +35,7 @@ export interface EngineEvents {
   onAway?: (away: boolean) => void;
 }
 
-interface Computed { cfg: IndicatorConfig; lines: { s: Series; color: string; width?: number; dash?: number[] }[]; band?: [Series, Series]; hist?: Series; trend?: boolean[]; cloud?: { a: Series; b: Series; shift: number }; range?: [number, number]; guides?: number[] }
+interface Computed { cfg: IndicatorConfig; lines: { s: Series; color: string; width?: number; dash?: number[] }[]; band?: [Series, Series]; hist?: Series; trend?: boolean[]; dots?: boolean; cloud?: { a: Series; b: Series; shift: number }; range?: [number, number]; guides?: number[] }
 interface Pane { top: number; height: number; comp: Computed | null; lo: number; hi: number }
 type Mode = null | "line" | "pan" | "scaleY" | "scaleX" | "draw" | "handle" | "move" | "pinch" | "cross";
 
@@ -52,7 +51,8 @@ export class ChartEngine {
   private type: ChartType = "candles"; private closeOnly = false;
   private configs: IndicatorConfig[] = []; private comps: Computed[] = []; private stale = true;
   private lines: PriceLine[] = []; private held: { id: string; price: number } | null = null;
-  private theme: Theme = THEMES.dark;
+  private look: ChartLook = defaultLook(); private dark = true; private theme: Theme = colorsOf(this.look, true);
+  private marks: TradeMark[] = [];
   private right = 0; private barW = 8;
   private auto = true; private log = false; private lo = 0; private hi = 1;
   private axisW = 64; private panes: Pane[] = [];
@@ -133,7 +133,13 @@ export class ChartEngine {
 
   /* ---------------------------------------------------------------- options */
 
-  setTheme(dark: boolean) { this.theme = dark ? THEMES.dark : THEMES.light; this.draw(); }
+  setTheme(dark: boolean) { this.dark = dark; this.theme = colorsOf(this.look, dark); this.draw(); }
+  setLook(look: ChartLook) { this.look = look; this.theme = colorsOf(look, this.dark); this.draw(); }
+  setMarks(list: TradeMark[]) { this.marks = list; this.draw(); }
+  private get font() { return `${this.look.text}px Inter, system-ui, sans-serif`; }
+  private get bold() { return `600 ${this.look.text}px Inter, system-ui, sans-serif`; }
+  /** Pens have a bright and a dark version: pick the one that reads on this background. */
+  private get onDark() { return textOn(this.theme.bg) === "#ffffff"; }
   setType(t: ChartType) { this.type = t; this.stale = true; this.draw(); }
   setIndicators(list: IndicatorConfig[]) { this.configs = list; this.stale = true; this.draw(); }
   setLines(list: PriceLine[]) { this.lines = list; if (this.mode !== "line") this.held = null; this.draw(); }
@@ -277,6 +283,19 @@ export class ChartEngine {
         case "macd": { const r = macd(close, p1, p2, p3); return { cfg, lines: [{ s: r.line, color }, { s: r.signal, color: pens[2].id }], hist: r.hist, guides: [0] }; }
         case "stoch": { const r = stochastic(b, p1, p2, p3); return { cfg, lines: [{ s: r.k, color }, { s: r.d, color: pens[2].id }], range: [0, 100], guides: [20, 80] }; }
         case "atr": return { cfg, lines: [{ s: atr(b, p1), color }] };
+        case "wma": return { cfg, lines: [{ s: wma(close, p1), color }] };
+        case "hma": return { cfg, lines: [{ s: hma(close, p1), color }] };
+        case "keltner": case "donchian": { const r = cfg.kind === "keltner" ? keltner(b, p1, p2) : donchian(b, p1); return { cfg, lines: [{ s: r.mid, color, dash: [3, 4], width: 1 }, { s: r.upper, color, width: 1 }, { s: r.lower, color, width: 1 }], band: [r.upper, r.lower] }; }
+        case "psar": { const r = psar(b, p1, p2); return { cfg, lines: [{ s: r.value, color }], dots: true }; }
+        case "prevday": { if (TF_SECONDS[this.tf] >= 86_400) return { cfg, lines: [] }; const r = previousDay(b); return { cfg, lines: [{ s: r.high, color, width: 1 }, { s: r.low, color, width: 1, dash: [5, 4] }] }; }
+        case "pivots": return { cfg, lines: TF_SECONDS[this.tf] >= 86_400 ? [] : pivots(b).map((v, i) => ({ s: v, color, width: 1, dash: i ? [4, 4] : [] })) };
+        case "sessions": case "profile": return { cfg, lines: [] };
+        case "adx": { const r = adx(b, p1); return { cfg, lines: [{ s: r.adx, color, width: 2 }, { s: r.plus, color: "up", width: 1 }, { s: r.minus, color: "down", width: 1, dash: [3, 3] }], guides: [25] }; }
+        case "cci": return { cfg, lines: [{ s: cci(b, p1), color }], guides: [-100, 100] };
+        case "willr": return { cfg, lines: [{ s: williams(b, p1), color }], range: [-100, 0], guides: [-80, -20] };
+        case "obv": return { cfg, lines: [{ s: obv(b), color }] };
+        case "mfi": return { cfg, lines: [{ s: mfi(b, p1), color }], range: [0, 100], guides: [20, 80] };
+        case "roc": return { cfg, lines: [{ s: roc(close, p1), color }], guides: [0] };
       }
     });
   }
@@ -288,12 +307,12 @@ export class ChartEngine {
     if (this.stale) this.compute();
     const t = this.theme; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.fillStyle = t.bg; g.fillRect(0, 0, this.w, this.h);
     if (!this.shown.length) { this.overlay(); return; }
-    g.font = FONT; g.textBaseline = "middle"; g.lineJoin = "round";
-    const own = this.comps.filter(c => ["rsi", "macd", "stoch", "atr"].includes(c.cfg.kind)), room = this.h - TIME_H;
+    g.font = this.font; g.textBaseline = "middle"; g.lineJoin = "round";
+    const own = this.comps.filter(c => indicatorSpec(c.cfg.kind).pane === "own"), room = this.h - TIME_H;
     const each = own.length ? Math.min(130, Math.max(54, Math.min(room * 0.2, (room * 0.55) / own.length))) : 0, main = room - each * own.length;
     this.panes = [{ top: 0, height: main, comp: null, lo: 0, hi: 1 }, ...own.map((comp, k) => ({ top: main + each * k, height: each, comp, lo: 0, hi: 1 }))];
     const lead = this.shown[this.shown.length - 1];
-    g.font = BOLD; this.axisW = Math.ceil(Math.max(52, g.measureText(formatPrice(Math.max(lead.h, lead.c) * 1.01, this.digits)).width + 16)); g.font = FONT;
+    g.font = this.bold; this.axisW = Math.ceil(Math.max(52, g.measureText(formatPrice(Math.max(lead.h, lead.c) * 1.01, this.digits)).width + 16)); g.font = this.font;
     for (const c of own) if (!c.range) { const v = c.lines[0].s[c.lines[0].s.length - 1]; if (v) this.axisW = Math.max(this.axisW, Math.ceil(g.measureText(`-${small(v * 4)}`).width + 16)); }
 
     const n = this.shown.length, pw = this.plotW(), from = Math.max(0, Math.floor(this.at(0)) - 1), to = Math.min(n - 1, Math.ceil(this.at(pw)) + 1);
@@ -303,9 +322,10 @@ export class ChartEngine {
     this.grid(g, from, to);
     g.save(); g.beginPath(); g.rect(0, 0, pw, main); g.clip();
     for (const c of this.comps) if (c.cfg.kind === "volume") this.volume(g, c, from, to, main);
-    for (const c of this.comps) this.clouds(g, c, from, to);
+    for (const c of this.comps) { this.clouds(g, c, from, to); if (c.cfg.kind === "sessions") this.sessions(g, c, from, to, main); if (c.cfg.kind === "profile") this.profile(g, c, from, to); }
     this.series(g, from, to);
-    for (const c of this.comps) if (!own.includes(c)) for (const l of c.lines) this.line(g, l.s, from, to, this.strokeInk(l.color), l.width ?? 1.5, v => this.y(v), c.trend, l.dash ?? penFor(l.color).dash);
+    for (const c of this.comps) if (!own.includes(c)) for (const l of c.lines) if (c.dots) this.dots(g, l.s, from, to, this.strokeInk(l.color)); else this.line(g, l.s, from, to, this.strokeInk(l.color), l.width ?? 1.5, v => this.y(v), c.trend, l.dash ?? penFor(l.color).dash);
+    if (this.look.marks) this.arrows(g, from, to);
     if (!this.hideDrawings) for (const d of this.drawings) this.drawing(g, d, d.id === this.selected);
     if (this.draft) this.drawing(g, this.draft, true);
     g.restore();
@@ -344,10 +364,10 @@ export class ChartEngine {
   }
 
   private grid(g: CanvasRenderingContext2D, from: number, to: number) {
-    const t = this.theme, pw = this.plotW(), sec = TF_SECONDS[this.tf], bottom = this.h - TIME_H;
+    const t = this.theme, pw = this.plotW(), sec = TF_SECONDS[this.tf], bottom = this.h - TIME_H, lines = this.look.grid;
     // Price levels
     g.strokeStyle = t.grid; g.lineWidth = 1; g.fillStyle = t.text; g.textAlign = "left";
-    for (const p of this.levels(this.panes[0].height)) { const y = Math.round(this.y(p)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(formatPrice(p, this.digits), pw + 8, y); }
+    for (const p of this.levels(this.panes[0].height)) { const y = Math.round(this.y(p)) + 0.5; if (lines === "both" || lines === "horizontal") { g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); } g.fillText(formatPrice(p, this.digits), pw + 8, y); }
     // Times
     const steps = [60, 300, 900, 1800, 3600, 10_800, 21_600, 43_200, 86_400, 172_800, 604_800, 2_592_000, 7_776_000, 31_536_000];
     const step = steps.find(s => s >= sec && (s / sec) * this.barW >= 76) ?? steps[steps.length - 1], daily = sec >= 86_400, z = this.zone; if (daily) this.zone = "utc";
@@ -361,7 +381,7 @@ export class ChartEngine {
       const x = this.x(i); if (x - lastX < 58 || x < 20 || x > pw - 8) continue;
       const p = this.parts(time), newDay = !last || last.d !== p.d || last.m !== p.m || last.y !== p.y;
       const label = !last || last.y !== p.y ? (last ? String(p.y) : daily ? `${MONTHS[p.m]} ${p.y}` : `${p.d} ${MONTHS[p.m]}`) : step >= 2_592_000 ? MONTHS[p.m] : newDay ? `${p.d} ${MONTHS[p.m]}` : `${two(p.h)}:${two(p.i)}`;
-      g.strokeStyle = t.grid; g.beginPath(); g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, bottom); g.stroke();
+      if (lines === "both" || lines === "vertical") { g.strokeStyle = t.grid; g.beginPath(); g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, bottom); g.stroke(); }
       g.fillStyle = newDay && !daily ? t.strong : t.text; g.fillText(label, x, bottom + TIME_H / 2 + 1); lastX = x; last = p;
     }
     this.zone = z;
@@ -377,36 +397,97 @@ export class ChartEngine {
   }
 
   private series(g: CanvasRenderingContext2D, from: number, to: number) {
-    const t = this.theme, kind = this.closeOnly && this.type !== "area" ? "line" : this.type;
-    if (kind === "line" || kind === "area") {
-      const accent = this.theme.strong, glow = this.theme === THEMES.dark ? "255,255,255" : "20,20,20";
-      if (kind === "area" && to >= from) {
-        const m = this.panes[0], f = g.createLinearGradient(0, m.top, 0, m.top + m.height); f.addColorStop(0, `rgba(${glow},.18)`); f.addColorStop(1, `rgba(${glow},0)`);
-        g.beginPath(); g.moveTo(this.x(from), m.height); for (let i = from; i <= to; i++) g.lineTo(this.x(i), this.y(this.shown[i].c)); g.lineTo(this.x(to), m.height); g.closePath(); g.fillStyle = f; g.fill();
+    const t = this.theme, flat = ["line", "step", "area", "baseline", "columns"].includes(this.type), kind = this.closeOnly && !flat ? "line" : this.type;
+    if (flat || kind === "line") {
+      const m = this.panes[0], close = this.shown.map(b => b.c), accent = this.type === "area" || this.type === "line" || kind === "line" || kind === "step" ? t.strong : t.up;
+      if (kind === "columns") {
+        const w = Math.max(1, Math.floor(this.barW * 0.72));
+        for (let i = from; i <= to; i++) { const y = this.y(close[i]); g.fillStyle = (i && close[i] < close[i - 1] ? t.down : t.up) + "cc"; g.fillRect(Math.round(this.x(i) - w / 2), y, w, Math.max(1, m.height - y)); }
+        return;
       }
-      this.line(g, this.shown.map(b => b.c), from, to, accent, 2, v => this.y(v)); return;
+      if (to < from) return;
+      const shape = (base: number) => { g.beginPath(); g.moveTo(this.x(from), base); for (let i = from; i <= to; i++) g.lineTo(this.x(i), this.y(close[i])); g.lineTo(this.x(to), base); g.closePath(); };
+      if (kind === "baseline") {
+        // Above and below the first price on screen.
+        const base = this.y(close[from]);
+        for (const [color, top, height] of [[t.up, 0, base], [t.down, base, m.height - base]] as const) {
+          if (height <= 0) continue;
+          g.save(); g.beginPath(); g.rect(0, top, this.plotW(), height); g.clip(); shape(base); g.fillStyle = color + "26"; g.fill(); this.line(g, close, from, to, color, 2, v => this.y(v)); g.restore();
+        }
+        g.strokeStyle = t.cross; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, Math.round(base) + 0.5); g.lineTo(this.plotW(), Math.round(base) + 0.5); g.stroke(); g.setLineDash([]); return;
+      }
+      if (kind === "area") { const f = g.createLinearGradient(0, m.top, 0, m.top + m.height); f.addColorStop(0, accent + "30"); f.addColorStop(1, accent + "00"); shape(m.height); g.fillStyle = f; g.fill(); }
+      if (kind === "step") {
+        g.strokeStyle = accent; g.lineWidth = 2; g.beginPath();
+        for (let i = from; i <= to; i++) { const y = this.y(close[i]), x = this.x(i) - this.barW / 2; if (i === from) g.moveTo(x, y); else g.lineTo(x, y); g.lineTo(x + this.barW, y); }
+        g.stroke(); return;
+      }
+      this.line(g, close, from, to, accent, 2, v => this.y(v)); return;
     }
     const body = Math.max(1, Math.floor(this.barW * 0.72)), half = body / 2;
     for (const up of [true, false]) {
-      const color = up ? t.up : t.down; g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 1; g.beginPath();
-      const boxes: [number, number, number, number, boolean][] = [];
+      const color = up ? t.up : t.down, border = up ? t.upBorder : t.downBorder; g.strokeStyle = kind === "bars" ? color : up ? t.upWick : t.downWick; g.lineWidth = 1; g.beginPath();
+      const boxes: [number, number, number, number][] = [], outline = (kind === "hollow" ? "up" : t.hollow) === (up ? "up" : "down");
       for (let i = from; i <= to; i++) {
         const b = this.shown[i], rising = b.c >= b.o; if (rising !== up) continue;
         const x = Math.round(this.x(i)) + 0.5, yo = this.y(b.o), yc = this.y(b.c), top = Math.min(yo, yc), bot = Math.max(yo, yc);
         if (kind === "bars") { g.moveTo(x, this.y(b.h)); g.lineTo(x, this.y(b.l)); if (this.barW > 3) { g.moveTo(x - half, Math.round(yo) + 0.5); g.lineTo(x, Math.round(yo) + 0.5); g.moveTo(x, Math.round(yc) + 0.5); g.lineTo(x + half, Math.round(yc) + 0.5); } continue; }
         g.moveTo(x, this.y(b.h)); g.lineTo(x, top); g.moveTo(x, bot); g.lineTo(x, this.y(b.l));
-        if (this.barW > 2) boxes.push([Math.round(x - half), Math.round(top), body, Math.max(1, Math.round(bot) - Math.round(top)), kind === "hollow" ? up : up === (this.theme === THEMES.light)]); else { g.moveTo(x, top); g.lineTo(x, bot + 0.5); }
+        if (this.barW > 2) boxes.push([Math.round(x - half), Math.round(top), body, Math.max(1, Math.round(bot) - Math.round(top))]); else { g.moveTo(x, top); g.lineTo(x, bot + 0.5); }
       }
-      g.stroke();
-      for (const [x, y, w, h, hollow] of boxes) if (hollow && w > 2 && h > 2) {
-        g.fillStyle = t.bg;
-        g.fillRect(x, y, w, h);
-        g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      } else { g.fillStyle = color; g.fillRect(x, y, w, h); }
+      g.stroke(); g.strokeStyle = border;
+      for (const [x, y, w, h] of boxes) {
+        const room = w > 2 && h > 2; g.fillStyle = outline && room ? t.bg : color; g.fillRect(x, y, w, h);
+        if (room && (outline || border !== color)) g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      }
     }
   }
 
-  private strokeInk(key: string) { return ink(key, this.theme === THEMES.dark); }
+  private dots(g: CanvasRenderingContext2D, s: Series, from: number, to: number, color: string) {
+    g.fillStyle = color; const r = Math.min(2.2, Math.max(1, this.barW * 0.18));
+    for (let i = from; i <= to; i++) { const v = s[i]; if (v === null || v === undefined) continue; g.beginPath(); g.arc(this.x(i), this.y(v), r, 0, Math.PI * 2); g.fill(); }
+  }
+
+  /** Shades the usual hours of Tokyo, London and New York on timeframes of an hour or less. */
+  private sessions(g: CanvasRenderingContext2D, c: Computed, from: number, to: number, height: number) {
+    const sec = TF_SECONDS[this.tf]; if (sec > 3600) return;
+    const color = this.strokeInk(c.cfg.color); g.textAlign = "left";
+    SESSIONS.forEach(([name, open, close], k) => {
+      let first: number | null = null;
+      for (let i = from; i <= to + 1; i++) {
+        const b = i <= to ? this.shown[i] : null, hour = b ? (b.t % 86_400) / 3600 : -1, on = hour >= open && hour < close;
+        if (on && first === null) first = i;
+        if (!on && first !== null) {
+          const x0 = this.x(first) - this.barW / 2, x1 = this.x(i - 1) + this.barW / 2, y = height - 7 - k * 15;
+          g.fillStyle = color + ["0d", "12", "0d"][k]; g.fillRect(x0, 0, x1 - x0, height);
+          g.fillStyle = color; g.fillRect(x0, y + 5, x1 - x0, 2); if (x1 - x0 > 60) g.fillText(name, Math.max(4, x0 + 4), y - 3);
+          first = null;
+        }
+      }
+    });
+  }
+
+  /** Volume at each price of the bars on screen, drawn from the right edge. */
+  private profile(g: CanvasRenderingContext2D, c: Computed, from: number, to: number) {
+    const p = volumeProfile(this.bars.slice(from, to + 1), c.cfg.params[0]); if (!p) return;
+    const pw = this.plotW(), wide = Math.min(220, pw * 0.26), color = this.strokeInk(c.cfg.color);
+    p.rows.forEach((r, i) => { const top = this.y(r.hi), h = Math.max(1, this.y(r.lo) - top - 1), w = (r.v / p.max) * wide; g.fillStyle = color + (i === p.poc ? "aa" : i >= p.area[0] && i <= p.area[1] ? "55" : "2a"); g.fillRect(pw - w, top, w, h); });
+    const y = Math.round(this.y((p.rows[p.poc].lo + p.rows[p.poc].hi) / 2)) + 0.5; g.strokeStyle = color; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]);
+  }
+
+  /** The trader's own buys and sells on their bars. */
+  private arrows(g: CanvasRenderingContext2D, from: number, to: number) {
+    const sec = TF_SECONDS[this.tf], t = this.theme, last = this.bars[this.bars.length - 1]; if (!last) return;
+    for (const m of this.marks) {
+      if (m.t > last.t + sec) continue; // not reached yet in a replay
+      const i = Math.floor(timeToIndex(this.bars, m.t, sec)); if (i < from || i > to) continue;
+      const buy = m.side === "buy", x = this.x(i), y = this.y(m.price), d = buy ? 1 : -1, color = buy ? t.up : t.down;
+      g.beginPath(); g.moveTo(x, y + 2 * d); g.lineTo(x - 6, y + 12 * d); g.lineTo(x + 6, y + 12 * d); g.closePath(); g.fillStyle = color; g.fill(); g.lineWidth = 1.5; g.strokeStyle = t.bg; g.stroke();
+      if (m.text && this.barW > 3) { g.textAlign = "center"; g.fillStyle = t.strong; g.fillText(m.text, x, y + 21 * d); }
+    }
+  }
+
+  private strokeInk(key: string) { return key === "up" ? this.theme.up : key === "down" ? this.theme.down : ink(key, this.onDark); }
 
   private line(g: CanvasRenderingContext2D, s: Series, from: number, to: number, color: string, width: number, y: (v: number) => number, trend?: boolean[], dash: number[] = []) {
     g.setLineDash(dash);
@@ -462,7 +543,7 @@ export class ChartEngine {
 
   private tag(g: CanvasRenderingContext2D, y: number, text: string, bg: string, fg: string, sub?: string) {
     const pw = this.plotW(), h = sub ? 30 : 18, m = this.panes[0]; if (y < m.top - 9 || y > this.h - TIME_H + 9) return;
-    g.fillStyle = bg; g.fillRect(pw + 1, y - 9, this.axisW - 1, h); g.fillStyle = fg; g.textAlign = "left"; g.font = BOLD; g.fillText(text, pw + 8, y); g.font = FONT;
+    g.fillStyle = bg; g.fillRect(pw + 1, y - 9, this.axisW - 1, h); g.fillStyle = fg; g.textAlign = "left"; g.font = this.bold; g.fillText(text, pw + 8, y); g.font = this.font;
     if (sub) g.fillText(sub, pw + 8, y + 13);
   }
 
@@ -483,9 +564,9 @@ export class ChartEngine {
     }
     const last = this.bars[this.bars.length - 1], y = this.y(last.c); if (!inside(y)) return;
     const c = last.c >= last.o ? t.up : t.down;
-    g.strokeStyle = c; g.setLineDash([2, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, Math.round(y) + 0.5); g.lineTo(pw, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]);
+    if (this.look.lastLine) { g.strokeStyle = c; g.setLineDash([2, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, Math.round(y) + 0.5); g.lineTo(pw, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]); }
     const left = this.replay === null && !this.closeOnly ? last.t + TF_SECONDS[this.tf] - Date.now() / 1000 : 0;
-    this.tag(g, y, formatPrice(last.c, this.digits), c, textOn(c), left > 0 && left <= TF_SECONDS[this.tf] ? countdown(left) : undefined);
+    this.tag(g, y, formatPrice(last.c, this.digits), c, textOn(c), this.look.countdown && left > 0 && left <= TF_SECONDS[this.tf] ? countdown(left) : undefined);
   }
 
   private drawing(g: CanvasRenderingContext2D, d: Drawing, active: boolean) {
@@ -494,7 +575,7 @@ export class ChartEngine {
     g.setLineDash(penFor(d.color).dash);
     g.strokeStyle = paint; g.fillStyle = paint; g.lineWidth = d.width; g.textAlign = "left";
     const seg = (p: Pt, q: Pt) => { g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); };
-    const label = (text: string, x: number, y: number, bg: string) => { g.font = BOLD; const w = g.measureText(text).width + 14, left = clamp(x - w / 2, 4, Math.max(4, pw - w - 4)), top = clamp(y, 4, ph - 24); g.fillStyle = bg; round(g, left, top, w, 20, 5); g.fill(); g.fillStyle = textOn(bg); g.textAlign = "left"; g.fillText(text, left + 7, top + 10.5); g.font = FONT; };
+    const label = (text: string, x: number, y: number, bg: string) => { g.font = this.bold; const w = g.measureText(text).width + 14, left = clamp(x - w / 2, 4, Math.max(4, pw - w - 4)), top = clamp(y, 4, ph - 24); g.fillStyle = bg; round(g, left, top, w, 20, 5); g.fill(); g.fillStyle = textOn(bg); g.textAlign = "left"; g.fillText(text, left + 7, top + 10.5); g.font = this.font; };
     switch (d.tool) {
       case "trend": if (b) seg(a, b); break;
       case "ray": case "extended": if (b) seg(...extendLine(a, b, pw, ph, d.tool === "extended")); break;
@@ -518,7 +599,7 @@ export class ChartEngine {
         label(f.ratio === null ? "Move the stop to the other side" : `Reward/risk ${f.ratio.toFixed(2)}`, mid, a.y - 10, t.tag);
       } break;
       case "brush": g.lineCap = "round"; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke(); g.lineCap = "butt"; break;
-      case "text": g.font = `600 ${11 + d.width * 1.5}px Inter, system-ui, sans-serif`; g.textBaseline = "alphabetic"; g.fillText(d.text ?? "", a.x, a.y); g.textBaseline = "middle"; g.font = FONT; break;
+      case "text": g.font = `600 ${11 + d.width * 1.5}px Inter, system-ui, sans-serif`; g.textBaseline = "alphabetic"; g.fillText(d.text ?? "", a.x, a.y); g.textBaseline = "middle"; g.font = this.font; break;
     }
     g.setLineDash([]);
     if (active && d.tool !== "brush") for (const p of pts) { g.beginPath(); g.arc(p.x, p.y, 5, 0, Math.PI * 2); g.fillStyle = t.bg; g.fill(); g.lineWidth = 2; g.strokeStyle = paint; g.stroke(); }
@@ -534,17 +615,17 @@ export class ChartEngine {
     if (on) {
       const t = this.theme, i = Math.round(this.at(c!.x)), x = Math.round(this.x(i)) + 0.5, y = Math.round(c!.y) + 0.5;
       g.strokeStyle = t.cross; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, bottom); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]);
-      g.font = FONT; g.textBaseline = "middle";
+      g.font = this.font; g.textBaseline = "middle";
       const pane = this.panes.find(p => c!.y >= p.top && c!.y < p.top + p.height);
-      if (pane && pane === this.panes[0]) this.tag(g, c!.y, formatPrice(this.price(c!.y), this.digits), t.tag, "#fff");
-      else if (pane) { const v = pane.hi - ((c!.y - pane.top - 6) / (pane.height - 12)) * (pane.hi - pane.lo); this.tag(g, c!.y, Math.abs(v) >= 1000 ? compact(v) : v.toFixed(Math.abs(v) >= 10 ? 1 : 5), t.tag, "#fff"); }
+      if (pane && pane === this.panes[0]) this.tag(g, c!.y, formatPrice(this.price(c!.y), this.digits), t.tag, textOn(t.tag));
+      else if (pane) { const v = pane.hi - ((c!.y - pane.top - 6) / (pane.height - 12)) * (pane.hi - pane.lo); this.tag(g, c!.y, Math.abs(v) >= 1000 ? compact(v) : v.toFixed(Math.abs(v) >= 10 ? 1 : 5), t.tag, textOn(t.tag)); }
       const text = this.stamp(indexToTime(this.shown, i, TF_SECONDS[this.tf]), true), w = g.measureText(text).width + 16, left = clamp(x - w / 2, 0, pw - w);
-      g.fillStyle = t.tag; g.fillRect(left, bottom + 2, w, TIME_H - 5); g.fillStyle = "#fff"; g.textAlign = "center"; g.fillText(text, left + w / 2, bottom + TIME_H / 2 + 0.5);
+      g.fillStyle = t.tag; g.fillRect(left, bottom + 2, w, TIME_H - 5); g.fillStyle = textOn(t.tag); g.textAlign = "center"; g.fillText(text, left + w / 2, bottom + TIME_H / 2 + 0.5);
     }
     const values = this.comps.map(k => {
       const nums = k.cfg.kind === "volume" ? [this.bars[index]?.v ?? 0] : k.lines.map(l => l.s[index]).filter((v): v is number => v !== null && v !== undefined);
-      const osc = k.cfg.kind === "rsi" || k.cfg.kind === "stoch", text = nums.map(v => k.cfg.kind === "volume" ? compact(v) : osc ? v.toFixed(1) : v.toFixed(this.digits)).join("  ");
-      return { id: k.cfg.id, text: text || "—", color: this.strokeInk(k.cfg.color) };
+      const osc = ["rsi", "stoch", "adx", "cci", "willr", "mfi"].includes(k.cfg.kind), text = nums.map(v => k.cfg.kind === "volume" || k.cfg.kind === "obv" ? compact(v) : k.cfg.kind === "roc" ? `${v.toFixed(2)}%` : osc ? v.toFixed(1) : v.toFixed(this.digits)).join("  ");
+      return { id: k.cfg.id, text: text || (k.cfg.kind === "sessions" || k.cfg.kind === "profile" ? "" : "—"), color: this.strokeInk(k.cfg.color) };
     });
     this.events.onHover?.({ bar, prev: this.shown[index - 1] ?? null, index, live: !on, values });
   }

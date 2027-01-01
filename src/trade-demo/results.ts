@@ -16,9 +16,9 @@ export function byMarket(deals: readonly Pick<Deal, "symbol" | "netProfit">[]): 
 }
 
 export interface ReadyItem { label: string; ok: boolean; now: string; need: string }
-/** The published phase 1 rules, held against closed trades. A guide for practice, never a result of a challenge. */
+/** The published rules of the chosen phase (phase 1 by default), held against closed trades. A guide for practice, never a result of a challenge. */
 export function readiness(plan: DemoPlan, deals: readonly Pick<Deal, "netProfit" | "closedAt">[]): { items: ReadyItem[]; ready: boolean } {
-  const rules = demoRules({ size: plan.size, mode: "challenge" }), pct = (n: number) => `${(Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, "")}%`;
+  const rules = demoRules({ ...plan, mode: "challenge" }), pct = (n: number) => `${(Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, "")}%`;
   const line = balanceLine(plan.size, deals), profit = cents(line[line.length - 1] - plan.size), lowest = Math.max(0, plan.size - Math.min(...line)), days = new Map<number, number>();
   for (const d of deals) days.set(tradingDay(d.closedAt), cents((days.get(tradingDay(d.closedAt)) ?? 0) + d.netProfit));
   // Daily loss is measured from the balance at the start of each trading day.
